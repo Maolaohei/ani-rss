@@ -5,9 +5,11 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 NC='\033[0m'
 
+# 旧 macOS app 模板仓库已迁移为独立桌面端，不再提供 app bundle；
+# Release 只上传 jar 与 Windows exe，因此这里仅启用 windows profile。
 mvn -B package \
     -DskipTests \
-    -P windows,macos \
+    -P windows \
     --file pom.xml
 
 if [ $? -eq 1 ]; then
