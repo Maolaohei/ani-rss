@@ -55,7 +55,7 @@
             <dependency>
                 <groupId>wushuo.tmdb.api</groupId>
                 <artifactId>tmdb-api</artifactId>
-                <version>1.0.10</version>
+                <version>1.0.11</version>
             </dependency>
             <dependency>
                 <groupId>ebml.reader</groupId>
