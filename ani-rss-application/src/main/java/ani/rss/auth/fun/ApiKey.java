@@ -5,6 +5,8 @@ import ani.rss.util.other.ConfigUtil;
 import cn.hutool.core.util.StrUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.function.Function;
 
@@ -23,11 +25,24 @@ public class ApiKey implements Function<HttpServletRequest, Boolean> {
             return false;
         }
         // 管理令牌
-        if (StrUtil.isNotBlank(apiKey) && StrUtil.equals(apiKey, presented)) {
+        if (secureEquals(apiKey, presented)) {
             return true;
         }
         // 只读令牌：仅授予"看和播"，写操作由 ViewerPolicy 在切面里拦
-        return StrUtil.isNotBlank(viewerApiKey) && StrUtil.equals(viewerApiKey, presented);
+        return secureEquals(viewerApiKey, presented);
+    }
+
+    /**
+     * 常量时间比较密钥，避免按字符逐位比较带来的时序差异。
+     */
+    public static boolean secureEquals(String expected, String presented) {
+        if (StrUtil.isBlank(expected) || StrUtil.isBlank(presented)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                presented.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     /**

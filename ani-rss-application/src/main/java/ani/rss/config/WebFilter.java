@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.List;
 
 import static ani.rss.controller.BaseController.setCacheControl;
@@ -84,9 +85,9 @@ public class WebFilter implements Filter {
     }
 
     /**
-     * 是否为内网 IPv4 地址
+     * 是否为内网地址（IPv4 或 IPv6）
      * <p>
-     * 解析失败或非 IPv4 返回 false, 交由调用方按 fail-closed 处理
+     * 解析失败返回 false, 交由调用方按 fail-closed 处理
      */
     static boolean isInnerIp(String ip) {
         if (StrUtil.isBlank(ip)) {
@@ -95,6 +96,20 @@ public class WebFilter implements Filter {
 
         if (PatternPool.IPV4.matcher(ip).matches()) {
             return Ipv4Util.isInnerIP(ip);
+        }
+
+        // 兼容 IPv6 本机回环（::1）及链路本地/唯一本地私有地址（fe80::/10, fc00::/7）
+        if (ip.contains(":")) {
+            try {
+                InetAddress address = InetAddress.getByName(ip);
+                if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress()) {
+                    return true;
+                }
+                byte[] bytes = address.getAddress();
+                return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+            } catch (Exception ignored) {
+                return false;
+            }
         }
 
         return false;

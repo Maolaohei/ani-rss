@@ -22,6 +22,7 @@ class ViewerPolicyTest {
         assertTrue(ViewerPolicy.isReadOnlyAllowed("/api/library"));
         assertTrue(ViewerPolicy.isReadOnlyAllowed("/api/downloadHistory"));
         assertTrue(ViewerPolicy.isReadOnlyAllowed("/api/doctor"));
+        assertTrue(ViewerPolicy.isReadOnlyAllowed("/api/jvm"));
         assertTrue(ViewerPolicy.isReadOnlyAllowed("/api/calendar.ics"));
     }
 

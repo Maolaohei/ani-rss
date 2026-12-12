@@ -60,7 +60,7 @@ public final class ViewerPolicy {
             // 日历与图片
             "/calendar.ics", "/proxyImage",
             // 自检
-            "/doctor"
+            "/doctor", "/jvm"
     );
 
     /**
@@ -108,10 +108,10 @@ public final class ViewerPolicy {
         }
         // 与管理令牌相同时按管理身份处理，避免配置重复导致权限被意外降级
         String apiKey = ConfigUtil.CONFIG.getApiKey();
-        if (StrUtil.isNotBlank(apiKey) && StrUtil.equals(apiKey, presented)) {
+        if (ApiKey.secureEquals(apiKey, presented)) {
             return false;
         }
-        return StrUtil.equals(viewerApiKey, presented);
+        return ApiKey.secureEquals(viewerApiKey, presented);
     }
 
     /**

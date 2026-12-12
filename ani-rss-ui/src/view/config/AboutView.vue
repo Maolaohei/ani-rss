@@ -86,6 +86,7 @@
         </el-button>
       </el-badge>
     </div>
+    <JvmInfoView :config="props.config" :active="props.active"/>
   </div>
   <el-dialog v-if="dialogVisible" v-model="dialogVisible" align-center center title="版本更新"
              class="about-dialog">
@@ -139,6 +140,7 @@
 
 <script setup>
 import SettingsItem from "@/view/custom/SettingsItem.vue";
+import JvmInfoView from "@/view/config/JvmInfoView.vue";
 import {computed, onMounted, ref} from "vue";
 import {ElMessage, ElText} from "element-plus";
 import {DocumentCopy} from "@element-plus/icons-vue";
@@ -153,6 +155,8 @@ import 'markdown-it-github-alerts/styles/github-base.css'
 
 import {authorization, copyText} from "@/js/global.js";
 import * as http from "@/js/http.js";
+
+const props = defineProps(['config', 'active'])
 
 let md = markdownit({
   // P1: 更新日志来自 GitHub release notes（不可信输入），禁用原生 HTML；
@@ -275,7 +279,6 @@ let logout = () => {
 let openUrl = (url) => window.open(url)
 
 let dialogVisible = ref(false)
-let props = defineProps(['config'])
 
 </script>
 
