@@ -5,7 +5,7 @@
 
     <groupId>ani.rss</groupId>
     <artifactId>ani-rss</artifactId>
-    <version>3.4.47</version>
+    <version>3.4.48</version>
 
     <name>ani-rss</name>
     <inceptionYear>2025</inceptionYear>
@@ -17,8 +17,8 @@
 
     <packaging>pom</packaging>
     <properties>
-        <!-- CI 构建使用 JDK 25；这里保持 17，产物仍以 release 17 发布，兼容 Java 17 运行时。 -->
-        <java.version>17</java.version>
+        <!-- 构建与发布产物统一使用 JDK 25（LTS）。 -->
+        <java.version>25</java.version>
         <spring-ai.version>2.1.0-M1</spring-ai.version>
         <!-- 磁力链接元数据解析（合集下载）：见 MagnetTorrentUtil -->
         <jlibtorrent.version>2.0.12.9</jlibtorrent.version>

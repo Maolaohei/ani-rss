@@ -35,7 +35,7 @@ malloc      ~62 MB
 | springdoc + swagger-ui | 2.2 MB | Swagger 默认关闭，可拆 → 省 2.2 MB |
 | Jackson 2 **与** Jackson 3 并存 | 5.1 MB | 2.x 来自 MCP 栈，拆 MCP 后可能一起消失 |
 | aspectjweaver + javassist | 2.8 MB | `@AuthAspect` 必需，留 |
-| jre-min（jlink，含 desktop + zh/en locale） | 52 MB | 对照：现用 temurin-21-jre-alpine ≈ 135 MB |
+| jre-min（jlink，含 desktop + zh/en locale） | 52 MB | 对照：现用 temurin-25-jre-alpine ≈ 135 MB |
 
 > 注：`java.desktop` **不能删**。实测删掉后启动即 `NoClassDefFoundError: java/beans/PropertyEditorSupport`（Spring 的 bean 内省依赖 `java.beans`）。无桌面运行时 40 MB 不可用。
 
@@ -60,7 +60,7 @@ jdk.management,jdk.naming.dns,jdk.unsupported,jdk.zipfs \
 ```
 
 - 52 MB，实测启动成功、配置与日志写入正常。
-- Docker：`eclipse-temurin:21-jdk-alpine` 里 jlink → `COPY` 到 `alpine:3.20`（或 distroless），基础层 8 MB。
+- Docker：`eclipse-temurin:25-jdk-alpine` 里 jlink → `COPY` 到 `alpine:3.20`（或 distroless），基础层 8 MB。
 - 注意：`--compress=2` 在 21 已废弃，用 `zip-6`。
 - **待验证**：sqlite JNI（空配置下 `database.db` 懒创建，须用一个写库用例确认）、jlibtorrent（加一个 magnet 订阅确认加载）。
 
@@ -84,7 +84,7 @@ jdk.management,jdk.naming.dns,jdk.unsupported,jdk.zipfs \
 - **优先级低**：体积收益小于 A/B，但能顺带减少启动扫描。时间紧可以只做 MCP。
 
 ### E. Windows/macOS 免 JDK 分发（1–2 天，用户体感最大）
-- 现状：launch4j 的 exe 要求用户自装 JDK 17，这是普通用户最大的门槛。
+- 现状：launch4j 的 exe 要求用户自装 JDK 25，这是普通用户最大的门槛。
 - 方案：随包附带 `jre/`（jlink 产物 52 MB），exe 用相对路径 `jre\bin\javaw.exe`；macOS 把 runtime 塞进 `.app/Contents/runtime`。
 - 体积 83+52 ≈ 135 MB 的 zip，但**零依赖、双击即用**；比"装 JDK"友好一个数量级。
 - 自更新只替换 jar，不动 runtime，`WindowsUpdate/LinuxUpdate/MacUpdate` 逻辑无需改。
@@ -124,7 +124,7 @@ jdk.management,jdk.naming.dns,jdk.unsupported,jdk.zipfs \
 | 启动 | 6.5 s | 4.0 s（CDS 后 ~3.2 s） | -38% |
 | 空载 WS | 226 MB | 206 MB | -9% |
 | 空载 Private | 289 MB | 215 MB | **-26%** |
-| Windows 部署 | 需装 JDK 17 | 双击即用 | 质变 |
+| Windows 部署 | 需装 JDK 25 | 双击即用 | 质变 |
 
 > 诚实说明：206 MB 是**空配置**下限；50 个订阅 + 并发下载时堆会涨到接近 `-Xmx`。真机上按 `lowmem` 档估计 220–260 MB。
 

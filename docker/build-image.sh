@@ -41,12 +41,12 @@ if [ "$LIBC" = "musl" ]; then
   # jlibtorrent 没有 musl 构建：镜像里干脆不带平台包，磁力降级为可读提示
   MAVEN_PLATFORM="none"
   SQLITE_PLATFORM="linux-musl-$([ "$JAR_ARCH" = "x86_64" ] && echo x86_64 || echo arm64)"
-  BUILDER_IMAGE="eclipse-temurin:21-jdk-alpine"
+  BUILDER_IMAGE="eclipse-temurin:25-jdk-alpine"
   RUNTIME_IMAGE="alpine:3.21"
 else
   MAVEN_PLATFORM="linux-$([ "$JAR_ARCH" = "x86_64" ] && echo x86_64 || echo arm64)"
   SQLITE_PLATFORM="$MAVEN_PLATFORM"
-  BUILDER_IMAGE="eclipse-temurin:21-jdk"
+  BUILDER_IMAGE="eclipse-temurin:25-jdk"
   RUNTIME_IMAGE="debian:bookworm-slim"
 fi
 

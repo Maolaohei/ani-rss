@@ -23,6 +23,16 @@
 
 ---
 
+## 3.4.48 增量（2026-12）
+
+### 构建：发版默认 Java 25（2026-12-13）
+
+- CI、构建与发布产物统一切换到 JDK 25（Temurin 25）：`pom.xml` 的 `java.version` 由 17 升到 25；
+- Docker 与 jlink 镜像同步升级到 Temurin 25，Linux 安装脚本优先安装 JDK 25；移除 `docker/Dockerfile-arm32v7`（Temurin 25 无 arm32v7）；
+- Windows exe 与 jar 均要求 Java 25 运行时。
+
+---
+
 ## 3.4.47 增量（2026-12）
 
 ### 新：兼容 Jellyfin 媒体库刷新（跟进上游 4fbd32304）
@@ -68,7 +78,7 @@
 ### 构建：依赖升级（跟进上游）
 
 - Spring Boot `4.1.0` → `4.2.0`，Spring AI `2.0.0` → `2.1.0-M1`。
-- 继续以 Java 17 为编译目标。
+- 3.4.46 时仍以 Java 17 为编译目标（3.4.47 起构建与发布目标切换为 Java 25）。
 
 ### 新：默认登录信息提示（跟进上游，fork 适配）
 
@@ -547,7 +557,7 @@ ERROR BgmTask  url: https://api.bgm.tv/v0/subjects/568244, status: 401
 | --- | --- |
 | `f1602748f`、`297fdeaa1` | 上游在下线 OpenList，fork 反向投入（OpenList 是 fork 主线） |
 | `b4fc29a9`（移除合集磁力）+ 上游删 `OpenListApi` 等 ~5600 行 | 方向相反；只读提交信息了解上游为何砍（jlibtorrent 原生库/维护成本） |
-| `36993023`、`07ef9155d` | JDK 25 / docker jdk27；fork 钉在 java 17（`--release 17`） |
+| `36993023`、`07ef9155d` | JDK 25 / docker jdk27；fork 已于 2026-12-13 将构建与发布目标切到 Java 25 |
 | UI 大改（`81d60380` 全新页面、`62a27b70e`、`90e67a02` 等） | fork UI 已自研 |
 | `249f7fe0d`、`53dfa2379` | 纯拆分重构（DefaultAniFactory / BackupController），无行为变更 |
 | `db375d770` | 种子目录改 `torrents/{首字符}/{aniId}`，与 fork 现有 title 路径布局冲突，需专门决策+旧路径兼容，本次不动 |

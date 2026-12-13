@@ -1,16 +1,16 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # jlink 版镜像（B 方案）：不装整包 JRE，只带 jlink 裁出来的运行时。
 #
-# 实测对比（JDK 21，见 docs/jvm-optimization-plan.md）：
+# 历史实测对比（JDK 21，见 docs/jvm-optimization-plan.md）：
 #   整包 temurin-21-jre-alpine  ≈ 135 MB → jlink 21 模块 ≈ 52 MB，启动 6.50s → 4.03s
 #   注意 java.desktop 不能删：Spring 的 bean 内省依赖 java.beans，
 #   去掉后启动直接 NoClassDefFoundError: java/beans/PropertyEditorSupport（实测）。
 #
 # 两种 libc 变体（原生库必须与 libc 匹配，别混）：
-#   · musl（默认）：BUILDER=eclipse-temurin:21-jdk-alpine  RUNTIME=alpine:3.21
+#   · musl（默认）：BUILDER=eclipse-temurin:25-jdk-alpine  RUNTIME=alpine:3.21
 #       体积最小；sqlite 用 Linux-Musl 原生库（xerial 有提供）；
 #       jlibtorrent 没有 musl 构建 → 磁力功能降级为可读提示（与改造前的 alpine 镜像行为一致）。
-#   · glibc：BUILDER=eclipse-temurin:21-jdk  RUNTIME=debian:bookworm-slim
+#   · glibc：BUILDER=eclipse-temurin:25-jdk  RUNTIME=debian:bookworm-slim
 #       大 ~55 MB，但**磁力可用**（jlibtorrent 只有 glibc 构建），这是改造前 alpine 镜像没有的能力。
 #
 # 构建入口用 docker/build-image.sh，它负责先产出单架构精简 jar（A 方案）再调这里。
@@ -21,8 +21,8 @@
 # 及更早版本的 cacerts 仍信任 emSign Root CA G1/G2 与 ECC Root CA G3，任何持有泄漏私钥者
 # 均可签发被本镜像接受的服务端证书，从而中间人劫持 115 / mikan / bgm.tv 等出站 HTTPS。
 # 必须在 jlink **之前**做：jlink 会把 cacerts 一起复制进裁剪出来的运行时。
-# 上游 JDK（21.0.13 / 17.0.21 / 25.0.5）正式发布并移除该 CA 后，可删除本阶段与下方的校验。
-ARG BUILDER_IMAGE=eclipse-temurin:21-jdk-alpine
+# 上游 JDK（25.0.5 及以上）正式发布并移除该 CA 后，可删除本阶段与下方的校验。
+ARG BUILDER_IMAGE=eclipse-temurin:25-jdk-alpine
 FROM ${BUILDER_IMAGE} AS jdk
 
 RUN set -eux; \

@@ -124,13 +124,13 @@ install_jdk() {
     if command -v apt >/dev/null 2>&1; then
         apt update -qq
         # 优先安装 LTS 版本，逐包尝试（不同发行版源可用包不同）
-        for pkg in openjdk-21-jdk openjdk-17-jdk openjdk-25-jdk; do
+        for pkg in openjdk-25-jdk openjdk-21-jdk openjdk-17-jdk; do
             if apt install -y "$pkg" >/dev/null 2>&1; then
                 break
             fi
         done
     elif command -v yum >/dev/null 2>&1; then
-        for pkg in java-21-openjdk-devel java-17-openjdk-devel java-25-openjdk-devel; do
+        for pkg in java-25-openjdk-devel java-21-openjdk-devel java-17-openjdk-devel; do
             if yum install -y "$pkg" >/dev/null 2>&1; then
                 break
             fi
