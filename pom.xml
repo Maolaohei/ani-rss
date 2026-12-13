@@ -17,6 +17,7 @@
 
     <packaging>pom</packaging>
     <properties>
+        <!-- CI 构建使用 JDK 25；这里保持 17，产物仍以 release 17 发布，兼容 Java 17 运行时。 -->
         <java.version>17</java.version>
         <spring-ai.version>2.1.0-M1</spring-ai.version>
         <!-- 磁力链接元数据解析（合集下载）：见 MagnetTorrentUtil -->
