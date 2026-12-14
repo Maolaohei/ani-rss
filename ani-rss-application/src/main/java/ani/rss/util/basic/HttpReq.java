@@ -161,10 +161,13 @@ public class HttpReq {
         String proxyUsername = config.getProxyUsername();
         String proxyPassword = config.getProxyPassword();
         try {
-            req.setHttpProxy(proxyHost, proxyPort);
+            Proxy.Type proxyType = Objects.isNull(config.getProxyType())
+                    ? Proxy.Type.HTTP
+                    : config.getProxyType();
+            req.setProxy(new Proxy(proxyType, new InetSocketAddress(proxyHost, proxyPort)));
 
             // 代理参数摘要, 变化时才重新设置 JVM 全局 Authenticator, 避免并发请求互覆盖
-            String state = StrFormatter.format("{}:{}:{}:{}", proxyHost, proxyPort,
+            String state = StrFormatter.format("{}:{}:{}:{}:{}", proxyType, proxyHost, proxyPort,
                     StrUtil.nullToEmpty(proxyUsername), StrUtil.nullToEmpty(proxyPassword));
             if (!state.equals(AUTHENTICATOR_STATE)) {
                 Authenticator.setDefault(
@@ -187,7 +190,7 @@ public class HttpReq {
                 AUTHENTICATOR_STATE = state;
                 log.debug("已设置全局代理 Authenticator {}:{}", proxyHost, proxyPort);
             }
-            log.debug("使用代理 {}", url);
+            log.debug("使用代理 {} ({})", url, proxyType);
         } catch (Exception e) {
             log.error("设置代理出现问题 {}", url);
             log.error(e.getMessage(), e);

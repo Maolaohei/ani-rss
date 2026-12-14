@@ -1,7 +1,7 @@
 package ani.rss.task;
 
 import ani.rss.entity.Ani;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 

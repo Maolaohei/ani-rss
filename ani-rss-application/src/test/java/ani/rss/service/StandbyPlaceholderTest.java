@@ -1,11 +1,12 @@
 package ani.rss.service;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.commons.FileUtils;
 import ani.rss.download.BaseDownload;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.util.other.ConfigUtil;
 import ani.rss.util.other.TorrentUtil;
@@ -142,7 +143,7 @@ class StandbyPlaceholderTest {
         TorrentsInfo torrentsInfo = new TorrentsInfo();
         torrentsInfo.setName(name)
                 .setHash("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-                .setState(TorrentsInfo.State.stalledUP)
+                .setState(TorrentsStateEnum.stalledUP)
                 .setTags(new ArrayList<>(tags))
                 // 与 getDownloadPath 一致: 归一化分隔符(Windows \ → /)
                 .setDownloadDir(FileUtils.getAbsolutePath(tempDir));

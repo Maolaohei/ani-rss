@@ -2,6 +2,7 @@ package ani.rss.config;
 
 import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.MavenUtils;
+import ani.rss.service.PluginService;
 import ani.rss.service.TaskService;
 import ani.rss.util.other.AniUtil;
 import ani.rss.util.other.ConfigUtil;
@@ -31,6 +32,8 @@ public class Runner implements ApplicationRunner {
     @Override
     public void run(@NonNull ApplicationArguments args) {
         try {
+            // 先加载外部插件（下载器 / 通知渠道），再让 ConfigUtil/AniUtil 恢复配置与订阅
+            PluginService.loadPlugins();
             ConfigUtil.load();
             ConfigUtil.backup();
 
@@ -44,12 +47,16 @@ public class Runner implements ApplicationRunner {
             log.info("version {}", version);
 
 
-            for (String ip : NetUtil.localIpv4s()) {
-                InetSocketAddress inetSocketAddress = new InetSocketAddress(ip, Integer.parseInt(port));
-                if (NetUtil.isOpen(inetSocketAddress, 100)) {
-                    log.info("http://{}:{}", ip, port);
-                }
-            }
+            Thread.ofVirtual()
+                    .name("ani-rss-startup-ip-probe")
+                    .start(() -> {
+                        for (String ip : NetUtil.localIpv4s()) {
+                            InetSocketAddress inetSocketAddress = new InetSocketAddress(ip, Integer.parseInt(port));
+                            if (NetUtil.isOpen(inetSocketAddress, 100)) {
+                                log.info("http://{}:{}", ip, port);
+                            }
+                        }
+                    });
         } catch (Exception e) {
             String message = ExceptionUtils.getMessage(e);
             log.error(message, e);

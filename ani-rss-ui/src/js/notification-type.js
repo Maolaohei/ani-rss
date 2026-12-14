@@ -66,9 +66,13 @@ export let notificationTypeList = [
     {
         name: 'WE_COM',
         label: '企业微信'
+    },
+    {
+        name: 'PLUGIN',
+        label: '插件通知'
     }
 ]
 
 export let getLabel = (name) => {
-    return notificationTypeList.filter(item => item.name === name)[0].label;
+    return notificationTypeList.find(item => item.name === name)?.label ?? '已移除的通知类型';
 }

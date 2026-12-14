@@ -11,6 +11,7 @@
             @input="onSearchSettings"
             @clear="onSearchSettings"/>
         <el-button
+            v-if="activeName !== 'plugin'"
             class="auto-button"
             icon="Check"
             :disabled="loading"
@@ -54,6 +55,7 @@
               <ProxyView v-else-if="tab.name === 'proxy'" v-model:config="config"/>
               <LoginConfigView v-else-if="tab.name === 'login'" :config="config"/>
               <NotificationView v-else-if="tab.name === 'notification'" v-model:config="config"/>
+              <PluginView v-else-if="tab.name === 'plugin'"/>
               <AfdianView v-else-if="tab.name === 'afdian'" :config="config"/>
               <AboutView v-else-if="tab.name === 'about'" :config="config" :active="activeName === 'about'"/>
             </div>
@@ -72,6 +74,7 @@ import {Search} from "@element-plus/icons-vue";
 import CryptoJS from "crypto-js";
 import ExcludeView from "@/view/config/ExcludeView.vue";
 import NotificationView from "@/view/config/NotificationView.vue";
+import PluginView from "@/view/config/PluginView.vue";
 import ProxyView from "@/view/config/ProxyView.vue";
 import DownloadView from "@/view/config/DownloadView.vue";
 import BasicView from "@/view/config/BasicView.vue";
@@ -97,6 +100,7 @@ const tabs = [
   {name: 'proxy', label: '代理设置', description: '网络代理与连接配置'},
   {name: 'login', label: '登录设置', description: '账号与访问安全'},
   {name: 'notification', label: '通知', description: '消息渠道与事件通知'},
+  {name: 'plugin', label: '插件', description: '下载器、通知与 WebUI 插件'},
   // 「捐赠」页签已下线（见 UPDATE.md）。
   // AfdianView / 后端 /verifyNo / outTradeNo·tryOut 全部保留 —— 评分显示仍依赖
   // AfdianUtil.verifyExpirationTime()，不是死代码。恢复时把下面一行取消注释，

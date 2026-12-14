@@ -46,6 +46,18 @@ public class NotificationConfig implements Serializable {
     private NotificationTypeEnum notificationType;
 
     /**
+     * 通知插件名称（当 notificationType 为 PLUGIN 时生效）
+     */
+    @Schema(description = "通知插件名称")
+    private String pluginName;
+
+    /**
+     * 通知插件自定义参数（当 notificationType 为 PLUGIN 时生效）
+     */
+    @Schema(description = "通知插件自定义参数")
+    private java.util.Map<String, Object> pluginParams;
+
+    /**
      * 邮箱 smtp
      */
     @Schema(description = "邮箱 SMTP")

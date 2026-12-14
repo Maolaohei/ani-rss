@@ -4,7 +4,7 @@ import ani.rss.commons.FileUtils;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.util.basic.RenameCacheUtil;
 import ani.rss.util.other.ConfigUtil;

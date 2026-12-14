@@ -1,12 +1,13 @@
 package ani.rss.download;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.GsonStatic;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.util.basic.HttpReq;
 import ani.rss.util.basic.RenameCacheUtil;
 import ani.rss.util.other.RenameUtil;
@@ -129,8 +130,8 @@ public class Aria2 implements BaseDownload {
                     .get("name").getAsString();
             String infoHash = asJsonObject.get("infoHash").getAsString();
             String status = asJsonObject.get("status").getAsString();
-            TorrentsInfo.State state = "complete".equals(status) ?
-                    TorrentsInfo.State.pausedUP : TorrentsInfo.State.downloading;
+            TorrentsStateEnum state = "complete".equals(status) ?
+                    TorrentsStateEnum.pausedUP : TorrentsStateEnum.downloading;
             String dir = asJsonObject.get("dir").getAsString();
             String gid = asJsonObject.get("gid").getAsString();
 
@@ -245,14 +246,14 @@ public class Aria2 implements BaseDownload {
     public Boolean rename(TorrentsInfo torrentsInfo) {
         String id = torrentsInfo.getId();
         String downloadDir = torrentsInfo.getDownloadDir();
-        TorrentsInfo.State state = torrentsInfo.getState();
+        TorrentsStateEnum state = torrentsInfo.getState();
 
         if (Objects.isNull(state)) {
             return false;
         }
 
         // 仅支持下载完成后重命名
-        if (!state.name().equals(TorrentsInfo.State.pausedUP.name())) {
+        if (!state.name().equals(TorrentsStateEnum.pausedUP.name())) {
             return false;
         }
 

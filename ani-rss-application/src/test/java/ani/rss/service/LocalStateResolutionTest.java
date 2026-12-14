@@ -3,7 +3,7 @@ package ani.rss.service;
 import ani.rss.download.OpenList;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.util.other.ConfigUtil;
 import ani.rss.util.other.TorrentUtil;
 import org.junit.jupiter.api.AfterEach;

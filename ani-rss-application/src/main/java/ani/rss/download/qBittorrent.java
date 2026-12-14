@@ -1,12 +1,13 @@
 package ani.rss.download;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.GsonStatic;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.enums.StringEnum;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.service.DownloadService;
@@ -396,7 +397,7 @@ public class qBittorrent implements BaseDownload {
                 TorrentsInfo torrentsInfo = new TorrentsInfo();
 
                 torrentsInfo.setState(Objects.isNull(state) || state.isJsonNull() ?
-                        TorrentsInfo.State.downloading : EnumUtil.fromString(TorrentsInfo.State.class, state.getAsString(), TorrentsInfo.State.downloading)
+                        TorrentsStateEnum.downloading : EnumUtil.fromString(TorrentsStateEnum.class, state.getAsString(), TorrentsStateEnum.downloading)
                 );
 
                 torrentsInfo

@@ -1,5 +1,6 @@
 package ani.rss.controller;
 
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.annotation.Auth;
 import ani.rss.commons.FileUtils;
 import ani.rss.download.OpenList;

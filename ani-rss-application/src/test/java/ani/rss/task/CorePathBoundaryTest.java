@@ -1,5 +1,6 @@
 package ani.rss.task;
 
+import ani.rss.entity.torrent.TorrentsInfo;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

@@ -17,9 +17,9 @@
                  :class="{'is-disabled': !it.enable}">
           <div class="flex notification-card-content">
             <div class="notification-card-main">
-              <el-tooltip :content="getLabel(it['notificationType'])" placement="top">
+              <el-tooltip :content="displayLabel(it)" placement="top">
                 <p class="notification-card-title">
-                  {{ getLabel(it['notificationType']) }}
+                  {{ displayLabel(it) }}
                 </p>
               </el-tooltip>
               <el-text line-clamp="1" size="small" class="notification-card-text" truncated>
@@ -74,11 +74,17 @@
 
 <script setup>
 import NotificationConfigView from "./NotificationConfigView.vue";
-import {ref} from "vue";
+import {onMounted, ref} from "vue";
 
 import {getLabel} from "@/js/notification-type.js";
 import {Delete, Edit} from "@element-plus/icons-vue";
-import {newNotification} from "@/js/http.js";
+import {newNotification, notificationPlugins} from "@/js/http.js";
+
+const pluginNames = ref({})
+
+const displayLabel = it => it['notificationType'] === 'PLUGIN'
+    ? (pluginNames.value[it['pluginName']] || it['pluginName'] || '插件通知')
+    : getLabel(it['notificationType'])
 
 let addLoading = ref(false)
 
@@ -101,6 +107,16 @@ let del = (it) => {
 let notificationConfigRef = ref()
 
 let props = defineProps(['config'])
+
+onMounted(() => {
+  notificationPlugins()
+      .then(res => {
+        if (Array.isArray(res.data)) {
+          pluginNames.value = Object.fromEntries(res.data.map(p => [p.id, p.name]))
+        }
+      })
+      .catch(() => {})
+})
 </script>
 
 <style scoped>

@@ -700,6 +700,47 @@ export let subtitleFetchPreview = (aniId, searchId, index) =>
  */
 export let subtitleFetch = (planId) => api.post('api/subtitleFetch', {planId}, {silent: true})
 
+/* ==================== 插件 ==================== */
+
+/**
+ * 可用下载器（内置 + 已加载插件）
+ */
+export let downloadTools = () => api.post('api/downloadTools')
+
+/**
+ * 已加载的通知插件
+ */
+export let notificationPlugins = () => api.post('api/notificationPlugins')
+
+/**
+ * 插件市场列表
+ * @param refresh 是否强制刷新远程插件源
+ */
+export let plugins = (refresh = false) => api.post(`api/plugins?refresh=${refresh}`)
+
+/**
+ * 安装或更新插件
+ * @param plugin 插件市场条目
+ */
+export let installPlugin = (plugin) => api.post('api/plugins/install', plugin)
+
+/**
+ * 一键更新全部已安装插件
+ */
+export let updateAllPlugins = () => api.post('api/plugins/updateAll')
+
+/**
+ * 删除插件
+ * @param filename 插件文件名
+ */
+export let deletePlugin = (filename) => api.post(`api/plugins/delete?filename=${encodeURIComponent(filename)}`)
+
+/**
+ * 上传本地插件 JAR（multipart）
+ * @param formData FormData，字段名 file
+ */
+export let uploadPlugin = (formData) => postFormData('api/plugins/upload', formData)
+
 /**
  * multipart 表单提交（绕开 api.js 的 JSON 封装，与 importConfig 同处理方式）。
  * 返回原始 { code, message, data }，由调用方判定业务结果。

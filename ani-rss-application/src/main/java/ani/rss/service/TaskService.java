@@ -164,7 +164,9 @@ public class TaskService {
             for (Class<? extends BaseTask> aClass : classList) {
                 BaseTask task = SpringUtil.getBean(aClass);
                 String threadName = NamingCase.toKebabCase(aClass.getSimpleName());
-                Thread thread = new Thread(() -> task.run(threadName, loop), threadName);
+                Thread thread = Thread.ofVirtual()
+                        .name(threadName)
+                        .unstarted(() -> task.run(threadName, loop));
                 created.add(thread);
             }
         } catch (Exception e) {

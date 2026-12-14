@@ -14,7 +14,7 @@ import ani.rss.download.openlist.residual.TempDirResidualItem;
 import ani.rss.download.openlist.residual.TempDirResidualSnapshot;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.entity.vo.RssJobItem;
 import ani.rss.entity.vo.ResidualPreviewItem;
 import ani.rss.entity.vo.RssJobStatus;

@@ -6,6 +6,7 @@ import ani.rss.entity.NotificationConfig;
 import ani.rss.enums.NotificationStatusEnum;
 import ani.rss.enums.NotificationTypeEnum;
 import ani.rss.notification.*;
+import ani.rss.service.PluginService;
 import cn.hutool.core.thread.ExecutorBuilder;
 import cn.hutool.core.thread.ThreadUtil;
 import cn.hutool.core.util.ObjectUtil;
@@ -61,6 +62,24 @@ public class NotificationUtil {
         map.put(NotificationTypeEnum.DING_TALK, DingTalkNotification.class);
         map.put(NotificationTypeEnum.WE_COM, WeComNotification.class);
         return Collections.unmodifiableMap(map);
+    }
+
+    /**
+     * 解析通知实现实例（同时支持内置渠道与外部通知插件）。
+     */
+    public static BaseNotification resolveNotification(NotificationConfig notificationConfig) {
+        if (Objects.isNull(notificationConfig) || Objects.isNull(notificationConfig.getNotificationType())) {
+            return null;
+        }
+        NotificationTypeEnum notificationType = notificationConfig.getNotificationType();
+        if (notificationType == NotificationTypeEnum.PLUGIN) {
+            return PluginService.getNotificationPlugin(notificationConfig.getPluginName());
+        }
+        Class<? extends BaseNotification> aClass = NOTIFICATION_MAP.get(notificationType);
+        if (Objects.isNull(aClass)) {
+            return null;
+        }
+        return ReflectUtil.newInstance(aClass);
     }
 
     /**
@@ -132,19 +151,17 @@ public class NotificationUtil {
                 continue;
             }
 
-            if (!NOTIFICATION_MAP.containsKey(notificationType)) {
+            BaseNotification baseNotification = resolveNotification(notificationConfig);
+            if (Objects.isNull(baseNotification)) {
                 continue;
             }
-
-            Class<? extends BaseNotification> aClass = NOTIFICATION_MAP.get(notificationType);
-
-            BaseNotification baseNotification = ReflectUtil.newInstance(aClass);
+            String notificationClassName = baseNotification.getClass().getName();
             try {
                 EXECUTOR_SERVICE.execute(() -> {
                     int currentRetry = 0;
                     do {
                         if (currentRetry > 0) {
-                            log.warn("通知失败 正在重试 第{}次 {}", currentRetry, aClass.getName());
+                            log.warn("通知失败 正在重试 第{}次 {}", currentRetry, notificationClassName);
                         }
                         try {
                             Boolean ok = baseNotification.send(notificationConfig, ani, text, notificationStatusEnum);
@@ -153,12 +170,12 @@ public class NotificationUtil {
                                 recordLastSend(notificationType, notificationConfig, true, "已发送");
                                 return;
                             }
-                            log.warn("通知发送返回失败 {} {}", aClass.getName(), text);
+                            log.warn("通知发送返回失败 {} {}", notificationClassName, text);
                             recordLastSend(notificationType, notificationConfig, false, "发送返回失败（参数可能不完整）");
                         } catch (Throwable t) {
                             // StackOverflowError 等 Error 只记录不再重试，避免无限递归反复触发
                             if (t instanceof Error) {
-                                log.error("通知发送出现 Error 停止重试 {}", aClass.getName(), t);
+                                log.error("通知发送出现 Error 停止重试 {}", notificationClassName, t);
                                 recordLastSend(notificationType, notificationConfig, false,
                                         StrUtil.blankToDefault(t.getMessage(), t.getClass().getSimpleName()));
                                 return;
@@ -174,7 +191,7 @@ public class NotificationUtil {
             } catch (java.util.concurrent.RejectedExecutionException e) {
                 // 队列满(256)时丢弃本条通知并计数，绝不让 RejectedExecutionException
                 // 上抛中断调用方（download() 中 send 无捕获，曾会中断订阅下载处理）
-                log.warn("通知队列已满，丢弃通知 {} {}", aClass.getName(), text);
+                log.warn("通知队列已满，丢弃通知 {} {}", notificationClassName, text);
                 recordLastSend(notificationType, notificationConfig, false, "通知队列已满，本条被丢弃");
             }
         }

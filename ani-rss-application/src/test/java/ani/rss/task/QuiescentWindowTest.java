@@ -1,9 +1,10 @@
 package ani.rss.task;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.download.OpenList;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.util.other.TorrentUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -83,7 +84,7 @@ class QuiescentWindowTest {
         RssTask.RssJobState.quiescentSkipped.set(0);
     }
 
-    private static TorrentsInfo torrent(String name, TorrentsInfo.State state, String... tags) {
+    private static TorrentsInfo torrent(String name, TorrentsStateEnum state, String... tags) {
         return new TorrentsInfo()
                 .setName(name)
                 .setHash(name)
@@ -97,7 +98,7 @@ class QuiescentWindowTest {
      * 造一条"已下完、进入做种/上传"的种子。
      * <p>{@code finished()} 是唯一口径：progress 必须到 100，状态还要在 SEEDING_STATES 里。
      */
-    private static TorrentsInfo seeding(TorrentsInfo.State state) {
+    private static TorrentsInfo seeding(TorrentsStateEnum state) {
         return new TorrentsInfo()
                 .setProgress(100.0)
                 .setState(state);
@@ -106,32 +107,32 @@ class QuiescentWindowTest {
     @Test
     void seeding_states_are_recognised() {
         // 「已下载完成、进入做种/上传」——文件已落盘，缺 RENAME 标签即为"待改名"
-        assertTrue(RssTask.isSeedingState(seeding(TorrentsInfo.State.queuedUP)));
-        assertTrue(RssTask.isSeedingState(seeding(TorrentsInfo.State.uploading)));
-        assertTrue(RssTask.isSeedingState(seeding(TorrentsInfo.State.stalledUP)));
-        assertTrue(RssTask.isSeedingState(seeding(TorrentsInfo.State.pausedUP)));
-        assertTrue(RssTask.isSeedingState(seeding(TorrentsInfo.State.stoppedUP)));
+        assertTrue(RssTask.isSeedingState(seeding(TorrentsStateEnum.queuedUP)));
+        assertTrue(RssTask.isSeedingState(seeding(TorrentsStateEnum.uploading)));
+        assertTrue(RssTask.isSeedingState(seeding(TorrentsStateEnum.stalledUP)));
+        assertTrue(RssTask.isSeedingState(seeding(TorrentsStateEnum.pausedUP)));
+        assertTrue(RssTask.isSeedingState(seeding(TorrentsStateEnum.stoppedUP)));
     }
 
     @Test
     void in_flight_states_are_not_seeding() {
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.downloading)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.stalledDL)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.queuedDL)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.checkingResumeData)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.checkingDisk)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.metaDownload)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.error)));
-        assertFalse(RssTask.isSeedingState(seeding(TorrentsInfo.State.unknown)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.downloading)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.stalledDL)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.queuedDL)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.checkingResumeData)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.checkingDisk)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.metaDownload)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.error)));
+        assertFalse(RssTask.isSeedingState(seeding(TorrentsStateEnum.unknown)));
         // null 状态按"未完成"处理（保守：宁可等）
         assertFalse(RssTask.isSeedingState(null));
         // progress 没到 100 时，即便状态已经是 uploading 也不算完成
         assertFalse(RssTask.isSeedingState(new TorrentsInfo()
                 .setProgress(99.9)
-                .setState(TorrentsInfo.State.uploading)));
+                .setState(TorrentsStateEnum.uploading)));
         // 老下载器不报 progress（null）时沿用状态判定
         assertTrue(RssTask.isSeedingState(new TorrentsInfo()
-                .setState(TorrentsInfo.State.uploading)));
+                .setState(TorrentsStateEnum.uploading)));
     }
 
     // ---------------- 配置解析 ----------------
@@ -248,7 +249,7 @@ class QuiescentWindowTest {
 
     @Test
     void in_flight_download_is_not_quiescent() {
-        stubTorrents.add(torrent("某番 05", TorrentsInfo.State.downloading, TorrentsTags.ANI_RSS.getValue()));
+        stubTorrents.add(torrent("某番 05", TorrentsStateEnum.downloading, TorrentsTags.ANI_RSS.getValue()));
         TorrentUtil.refreshTorrentsCache();
         RssTask.QuiescentState state = RssTask.evaluateQuiescent();
         assertFalse(state.quiescent());
@@ -257,7 +258,7 @@ class QuiescentWindowTest {
 
     @Test
     void completed_but_not_renamed_is_not_quiescent() {
-        stubTorrents.add(torrent("某番 05", TorrentsInfo.State.stalledUP, TorrentsTags.ANI_RSS.getValue()));
+        stubTorrents.add(torrent("某番 05", TorrentsStateEnum.stalledUP, TorrentsTags.ANI_RSS.getValue()));
         TorrentUtil.refreshTorrentsCache();
         RssTask.QuiescentState state = RssTask.evaluateQuiescent();
         assertFalse(state.quiescent());
@@ -266,9 +267,9 @@ class QuiescentWindowTest {
 
     @Test
     void completed_and_renamed_is_quiescent() {
-        stubTorrents.add(torrent("某番 05", TorrentsInfo.State.stalledUP,
+        stubTorrents.add(torrent("某番 05", TorrentsStateEnum.stalledUP,
                 TorrentsTags.ANI_RSS.getValue(), TorrentsTags.RENAME.getValue()));
-        stubTorrents.add(torrent("某番 06", TorrentsInfo.State.uploading,
+        stubTorrents.add(torrent("某番 06", TorrentsStateEnum.uploading,
                 TorrentsTags.ANI_RSS.getValue(), TorrentsTags.RENAME.getValue()));
         TorrentUtil.refreshTorrentsCache();
         RssTask.QuiescentState state = RssTask.evaluateQuiescent();
@@ -278,7 +279,7 @@ class QuiescentWindowTest {
 
     @Test
     void null_tags_count_as_not_renamed() {
-        TorrentsInfo ti = torrent("某番 05", TorrentsInfo.State.uploading);
+        TorrentsInfo ti = torrent("某番 05", TorrentsStateEnum.uploading);
         ti.setTags(null);
         stubTorrents.add(ti);
         TorrentUtil.refreshTorrentsCache();

@@ -1,5 +1,11 @@
 <template>
   <div>
+    <SettingsItem label="类型">
+      <el-select v-model="proxyType" :disabled="!props.config.proxy" class="width-150">
+        <el-option label="HTTP / HTTPS" value="HTTP"/>
+        <el-option label="SOCKS5" value="SOCKS"/>
+      </el-select>
+    </SettingsItem>
     <SettingsItem label="IP">
       <el-input v-model:model-value="props.config.proxyHost" :disabled="!props.config.proxy"
                 placeholder="192.168.0.x"/>
@@ -100,6 +106,14 @@ import {ElMessage, ElText} from "element-plus";
 import {CircleCheck, Key, User, Warning} from "@element-plus/icons-vue";
 import {testProxy} from "@/js/http.js";
 import {base64Encode} from "@/js/global.js";
+
+// 兼容旧配置未初始化 proxyType 的情况，默认回退 HTTP
+const proxyType = computed({
+  get: () => props.config?.proxyType || 'HTTP',
+  set: value => {
+    props.config.proxyType = value
+  }
+})
 
 let urls = ref([
   'https://mikanani.me',

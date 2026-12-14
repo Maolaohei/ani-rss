@@ -2,11 +2,11 @@
   <el-dialog v-model="dialogVisible" center title="修改通知">
     <el-scrollbar :always="true" class="notification-config-scrollbar">
       <SettingsItem label="通知类型">
-        <el-select v-model="notificationConfig['notificationType']">
-          <el-option v-for="it in notificationTypeList"
-                     :key="it.name"
+        <el-select v-model="selectedChannel">
+          <el-option v-for="it in channelOptions"
+                     :key="it.value"
                      :label="it.label"
-                     :value="it.name"
+                     :value="it.value"
           />
         </el-select>
       </SettingsItem>
@@ -36,6 +36,7 @@
       <FileMoveNotificationView v-model:notification-config="notificationConfig" v-model:config="props.config"/>
       <OpenListUploadNotificationView v-model:config="props.config" v-model:notification-config="notificationConfig"/>
       <ExtraChannelsNotificationView v-model:config="props.config" v-model:notification-config="notificationConfig"/>
+      <PluginNotificationView :notification-config="notificationConfig" :plugin="currentPlugin"/>
       <SettingsItem label="顺序">
         <div>
           <el-input-number
@@ -67,7 +68,7 @@
 
 <script setup>
 import SettingsItem from "@/view/custom/SettingsItem.vue";
-import {ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import EmbyRefreshNotificationView from "./notification/EmbyRefreshNotificationView.vue";
 import MailNotificationView from "./notification/MailNotificationView.vue";
 import ServerChanNotificationView from "./notification/ServerChanNotificationView.vue";
@@ -83,6 +84,8 @@ import {testNotification} from "@/js/http.js";
 import BarkNotificationView from "./notification/BarkNotificationView.vue";
 import AstrBotNotificationView from "./notification/AstrBotNotificationView.vue";
 import ExtraChannelsNotificationView from "./notification/ExtraChannelsNotificationView.vue";
+import PluginNotificationView from "./notification/PluginNotificationView.vue";
+import {notificationPlugins} from "@/js/http.js";
 
 
 let notificationConfig = ref({
@@ -123,7 +126,50 @@ let notificationConfig = ref({
     "DOWNLOAD_START",
     "OMIT",
     "ERROR"
-  ]
+  ],
+  "pluginName": "",
+  "pluginParams": {}
+})
+
+const pluginList = ref([])
+
+const channelOptions = computed(() => {
+  const builtIn = notificationTypeList
+      .filter(it => it.name !== 'PLUGIN')
+      .map(it => ({label: it.label, value: it.name}))
+  const plugins = pluginList.value.map(p => ({
+    label: `${p.name || p.id}（插件）`,
+    value: `PLUGIN:${p.id}`
+  }))
+  return [...builtIn, ...plugins]
+})
+
+const currentPlugin = computed(() => {
+  if (notificationConfig.value['notificationType'] !== 'PLUGIN') {
+    return null
+  }
+  return pluginList.value.find(p => p.id === notificationConfig.value['pluginName']) || null
+})
+
+const selectedChannel = computed({
+  get: () => {
+    if (notificationConfig.value['notificationType'] === 'PLUGIN') {
+      return `PLUGIN:${notificationConfig.value['pluginName'] || ''}`
+    }
+    return notificationConfig.value['notificationType']
+  },
+  set: value => {
+    if (typeof value === 'string' && value.startsWith('PLUGIN:')) {
+      notificationConfig.value['notificationType'] = 'PLUGIN'
+      notificationConfig.value['pluginName'] = value.slice(7)
+      if (!notificationConfig.value['pluginParams'] || typeof notificationConfig.value['pluginParams'] !== 'object') {
+        notificationConfig.value['pluginParams'] = {}
+      }
+      return
+    }
+    notificationConfig.value['notificationType'] = value
+    notificationConfig.value['pluginName'] = ''
+  }
 })
 
 const messageTestLoading = ref(false)
@@ -146,6 +192,16 @@ const messageTest = () => {
 let dialogVisible = ref(false)
 
 let props = defineProps(['config'])
+
+onMounted(() => {
+  notificationPlugins()
+      .then(res => {
+        if (Array.isArray(res.data)) {
+          pluginList.value = res.data
+        }
+      })
+      .catch(() => {})
+})
 
 let show = (newNotificationConfig) => {
   notificationConfig.value = newNotificationConfig

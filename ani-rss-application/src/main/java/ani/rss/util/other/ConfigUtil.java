@@ -36,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.OutputStream;
+import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
@@ -177,6 +178,7 @@ public class ConfigUtil {
                 .setProcrastinatingMasterOnly(true)
                 .setProxy(false)
                 .setProxyHost("")
+                .setProxyType(Proxy.Type.HTTP)
                 .setProxyPort(8080)
                 .setProxyUsername("")
                 .setProxyPassword("")
@@ -646,7 +648,7 @@ public class ConfigUtil {
         // 最坏只是本次 zip 里混入新旧各半（暂存拷贝保证单文件不截断），下次导出即一致；
         // 因此本方法不再整体 synchronized，只在锁内做清单快照。
         final List<String> names = List.of(
-                "files", "torrents", "database.db",
+                "files", "torrents", "plugins", "database.db",
                 AniUtil.FILE_NAME, ConfigUtil.FILE_NAME
         );
         final File configDir = getConfigDir();
@@ -673,7 +675,12 @@ public class ConfigUtil {
             for (File src : sources) {
                 File dst = new File(stagingDir, src.getName());
                 // 锁外逐个拷贝：单文件拷贝仍可能与写盘并发，但 temp+move 的写方保证源文件要么旧全本要么新全本
-                FileUtil.copy(src, dst, true);
+                if (src.isDirectory()) {
+                    // 复制目录内容而不是目录本身，否则 zip 会生成 files/files、plugins/plugins 这类重复层级
+                    FileUtil.copyContent(src, dst, true);
+                } else {
+                    FileUtil.copy(src, dst, true);
+                }
                 staged.add(dst);
             }
             // 落盘已改 compact（P1-12，体积 -31%），但导出的 json 是用户会直接打开看的，

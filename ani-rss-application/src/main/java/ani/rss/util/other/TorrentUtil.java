@@ -1,5 +1,6 @@
 package ani.rss.util.other;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.PinyinUtils;
@@ -7,7 +8,7 @@ import ani.rss.download.BaseDownload;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.enums.StringEnum;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.service.ClearService;
@@ -16,7 +17,6 @@ import ani.rss.util.basic.HttpReq;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.text.StrFormatter;
 import cn.hutool.core.thread.ThreadUtil;
-import cn.hutool.core.util.ClassUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
@@ -662,7 +662,7 @@ public class TorrentUtil {
         Config config = ConfigUtil.CONFIG;
         Boolean awaitStalledUP = config.getAwaitStalledUP();
 
-        TorrentsInfo.State state = torrentsInfo.getState();
+        TorrentsStateEnum state = torrentsInfo.getState();
 
         if (Objects.isNull(state)) {
             return false;
@@ -671,8 +671,8 @@ public class TorrentUtil {
         // 是否等待做种完毕
         if (awaitStalledUP) {
             return List.of(
-                    TorrentsInfo.State.pausedUP.name(),
-                    TorrentsInfo.State.stoppedUP.name()
+                    TorrentsStateEnum.pausedUP.name(),
+                    TorrentsStateEnum.stoppedUP.name()
             ).contains(state.name());
         }
 
@@ -830,6 +830,43 @@ public class TorrentUtil {
         }
     }
 
+    /**
+     * 获取所有已注册的下载器名称列表（内置下载器优先，外部插件按名称排序）
+     */
+    public static List<String> listDownloadTools() {
+        List<String> builtIn = List.of("qBittorrent", "Transmission", "Aria2", "OpenList");
+        List<String> registered = SpringUtil.getBeansOfType(BaseDownload.class)
+                .values()
+                .stream()
+                .map(d -> d.getClass().getSimpleName())
+                .distinct()
+                .toList();
+
+        List<String> result = new ArrayList<>();
+        for (String name : builtIn) {
+            if (registered.contains(name)) {
+                result.add(name);
+            }
+        }
+        registered.stream()
+                .filter(name -> !builtIn.contains(name))
+                .sorted()
+                .forEach(result::add);
+        return result;
+    }
+
+    /**
+     * 按下载器名称从 Spring 容器中获取下载器实例（同时兼容内置下载器与外部插件）
+     */
+    public static BaseDownload getDownload(String name) {
+        return SpringUtil.getBeansOfType(BaseDownload.class)
+                .values()
+                .stream()
+                .filter(d -> d.getClass().getSimpleName().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("未找到下载工具: " + name));
+    }
+
     public static synchronized void load() {
         Config config = ConfigUtil.CONFIG;
         String download = config.getDownloadToolType();
@@ -840,8 +877,8 @@ public class TorrentUtil {
             ConfigUtil.sync();
         }
 
-        DOWNLOAD = SpringUtil.getBean(ClassUtil.loadClass("ani.rss.download." + download));
-        log.info("下载工具 {}", download);
+        DOWNLOAD = getDownload(download);
+        log.info("下载工具 {}", DOWNLOAD.getClass().getSimpleName());
     }
 
     /**

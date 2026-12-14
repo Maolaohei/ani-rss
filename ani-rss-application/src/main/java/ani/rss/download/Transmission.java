@@ -1,12 +1,13 @@
 package ani.rss.download;
 
+import ani.rss.enums.TorrentsStateEnum;
 import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.GsonStatic;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.entity.web.Header;
 import ani.rss.enums.TorrentsTags;
 import ani.rss.util.basic.HttpReq;
@@ -182,16 +183,16 @@ public class Transmission implements BaseDownload {
                 int statusCode = item.get("status").getAsInt();
                 boolean finished = item.get("isFinished").getAsBoolean();
 
-                TorrentsInfo.State state;
+                TorrentsStateEnum state;
                 if (finished) {
-                    state = statusCode == 5 ? TorrentsInfo.State.queuedUP : TorrentsInfo.State.pausedUP;
+                    state = statusCode == 5 ? TorrentsStateEnum.queuedUP : TorrentsStateEnum.pausedUP;
                 } else {
                     switch (statusCode) {
-                        case 0 -> state = TorrentsInfo.State.pausedDL;
-                        case 1, 2 -> state = TorrentsInfo.State.checkingResumeData;
-                        case 3 -> state = TorrentsInfo.State.queuedDL;
-                        case 5 -> state = TorrentsInfo.State.queuedUP;
-                        default -> state = TorrentsInfo.State.downloading;
+                        case 0 -> state = TorrentsStateEnum.pausedDL;
+                        case 1, 2 -> state = TorrentsStateEnum.checkingResumeData;
+                        case 3 -> state = TorrentsStateEnum.queuedDL;
+                        case 5 -> state = TorrentsStateEnum.queuedUP;
+                        default -> state = TorrentsStateEnum.downloading;
                     }
                 }
 

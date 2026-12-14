@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 
 import java.io.Serializable;
+import java.net.Proxy;
 import java.util.List;
 
 /**
@@ -287,6 +288,12 @@ public class Config implements Serializable {
      */
     @Schema(description = "代理 host")
     private String proxyHost;
+
+    /**
+     * 代理类型 HTTP / SOCKS
+     */
+    @Schema(description = "代理类型")
+    private Proxy.Type proxyType;
 
     /**
      * 代理端口

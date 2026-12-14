@@ -20,5 +20,6 @@ public enum NotificationTypeEnum {
     PUSH_DEER,
     FEISHU,
     DING_TALK,
-    WE_COM
+    WE_COM,
+    PLUGIN
 }

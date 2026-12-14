@@ -71,6 +71,7 @@ export let configData = {
     "proxy": false,
     "proxyList": "",
     "proxyHost": "",
+    "proxyType": "HTTP",
     "proxyPort": 8080,
     "proxyUsername": "",
     "proxyPassword": "",

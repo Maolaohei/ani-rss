@@ -26,7 +26,11 @@ import java.util.Optional;
 public interface BaseNotification {
 
     /**
-     * 测试
+     * 测试。
+     * <p>
+     * 4.0 插件 API 中的 {@code test} 返回 void；这里保留 Boolean 返回值以兼容
+     * fork 内置通知实现，同时为外部插件提供默认实现：插件未覆盖本方法时会
+     * 直接走它自己的 {@link #send}。
      *
      * @param notificationConfig     通知配置
      * @param ani                    订阅
@@ -34,7 +38,9 @@ public interface BaseNotification {
      * @param notificationStatusEnum 通知状态
      * @return 是否真正发送成功
      */
-    Boolean test(NotificationConfig notificationConfig, Ani ani, String text, NotificationStatusEnum notificationStatusEnum);
+    default Boolean test(NotificationConfig notificationConfig, Ani ani, String text, NotificationStatusEnum notificationStatusEnum) {
+        return send(notificationConfig, ani, text, notificationStatusEnum);
+    }
 
     /**
      * 发送通知

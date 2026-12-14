@@ -1,7 +1,9 @@
 package ani.rss.config;
 
 import ani.rss.commons.GsonStatic;
+import ani.rss.service.PluginService;
 import ani.rss.util.other.ConfigUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ClassUtil;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -12,23 +14,31 @@ import org.springframework.http.converter.json.GsonHttpMessageConverter;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistration;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.EncodedResourceResolver;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 备用 webui：配置目录下存在 webui/ 目录时优先使用
-        File configDir = ConfigUtil.getConfigDir();
-        File webuiDir = new File(configDir, "webui");
-        registry.addResourceHandler("/**")
-                .addResourceLocations(webuiDir.toURI().toString())
-                .addResourceLocations("classpath:/META-INF/resources/")
+        ResourceHandlerRegistration registration = registry.addResourceHandler("/**");
+        // 兼容 fork 的 webui/ 目录覆盖：优先级最高
+        File webuiDir = new File(ConfigUtil.getConfigDir(), "webui");
+        if (webuiDir.exists()) {
+            registration.addResourceLocations(webuiDir.toURI().toString());
+        }
+        // 插件 JAR 内 WebUI 静态资源（META-INF/resources/）优先于内置前端
+        List<String> pluginWebUIs = PluginService.listWebUIResourceLocations();
+        if (CollUtil.isNotEmpty(pluginWebUIs)) {
+            registration.addResourceLocations(pluginWebUIs.toArray(String[]::new));
+        }
+        registration.addResourceLocations("classpath:/META-INF/resources/")
                 .resourceChain(false)
                 .addResolver(new EncodedResourceResolver());
     }

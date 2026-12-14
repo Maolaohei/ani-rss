@@ -67,6 +67,14 @@ export const SETTING_SEARCH_INDEX = [
       '文件移动', 'openlist 上传', '上传', '推送', '发送', 'retry', '状态'
     ]
   },
+  {
+    name: 'plugin',
+    label: '插件',
+    keywords: [
+      '插件', 'plugin', '插件市场', '下载器插件', '通知插件', 'webui插件', '安装', '卸载', '更新',
+      'github release', 'jar', '扩展', 'extension'
+    ]
+  },
   // 「捐赠」页签已下线（ConfigView.vue 的 tabs 里同步注掉）。
   // 不摘这一条的话，搜“捐赠/爱发电”会命中一个不存在的页签，点过去是空白面板。
   // {name: 'afdian', label: '捐赠', keywords: ['捐赠', '爱发电', 'afdian', '订单号', '激活', '赞助']},

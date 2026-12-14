@@ -1,7 +1,7 @@
 package ani.rss.util.other;
 
 import ani.rss.download.OpenList;
-import ani.rss.entity.TorrentsInfo;
+import ani.rss.entity.torrent.TorrentsInfo;
 import cn.hutool.core.thread.ThreadUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

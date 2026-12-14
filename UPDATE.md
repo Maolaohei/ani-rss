@@ -23,6 +23,27 @@
 
 ---
 
+## 4.0.0 增量（2026-12）
+
+### 新：4.0 插件系统
+
+- 新增 `PluginService` / `PluginController`：扫描 `plugins/` 目录下的外部 JAR，注册下载器与通知插件；支持插件市场列表、安装、更新全部、上传、卸载；
+- 运行中卸载被 Windows 占用的插件 JAR 会自动登记到 `.delete-queue`，下次启动时删除；
+- 插件元数据兼容上游 4.0 `plugin.json` / `plugins.json`（`PluginInfo`、`PluginSource`、`AniRssProperties.pluginsSource`）；
+- 下载器插件 API 对齐上游 4.0：`BaseDownload` 使用 `ani.rss.entity.torrent.TorrentsInfo`，内置 qBittorrent / Transmission / Aria2 / OpenList 保持兼容，旧 `ani.rss.entity.TorrentsInfo` 以 `@Deprecated` 子类别名保留；
+- 通知插件 API 对齐上游 4.0：`NotificationTypeEnum.PLUGIN`、`NotificationConfig.pluginName` / `pluginParams`，`BaseNotification.test` 提供 Boolean 默认实现以兼容插件 void test 与 fork 内置通知；
+- WebUI 插件：自动挂载插件 JAR 内 `META-INF/resources/`，同时保留 fork 的 `config/webui/` 目录覆盖；
+- 插件 JAR 纳入配置备份；导入含插件的备份时先落到 `plugins.pending`，重启后应用，避免 Windows 下运行中的 JAR 被占用；
+- 设置页新增「插件」页签，支持市场筛选、一键更新、上传/卸载/重启；通知配置支持插件下拉与 `params.fields` 动态表单；下载工具下拉改为 `/downloadTools` 动态获取。
+
+### 变更：运行环境
+
+- 后台任务线程切换为 Java 25 虚拟线程；启动时的本机监听地址探测改为异步虚拟线程，避免多网卡环境阻塞启动；
+- 代理设置新增 HTTP / SOCKS5 类型（`Config.proxyType`），旧配置默认回退 HTTP；
+- 版本号升至 `4.0.0`。
+
+---
+
 ## 3.4.48 增量（2026-12）
 
 ### 构建：发版默认 Java 25（2026-12-13）

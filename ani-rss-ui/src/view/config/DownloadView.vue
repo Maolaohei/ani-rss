@@ -322,7 +322,7 @@
 
 <script setup>
 import SettingsItem from "@/view/custom/SettingsItem.vue";
-import {ref} from "vue";
+import {onMounted, ref} from "vue";
 import {ElMessage, ElText} from "element-plus";
 import {Key, User} from "@element-plus/icons-vue";
 import qBittorrentView from "@/view/config/download/qBittorrentView.vue";
@@ -336,6 +336,18 @@ const downloadSelect = ref([
   'Aria2',
   'OpenList'
 ])
+
+onMounted(() => {
+  http.downloadTools()
+      .then(res => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          downloadSelect.value = res.data
+        }
+      })
+      .catch(() => {
+        // 接口失败时保留内置列表，不影响其余设置
+      })
+})
 
 const offlineList = ref([
   {

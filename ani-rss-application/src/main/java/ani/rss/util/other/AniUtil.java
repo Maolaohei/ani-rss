@@ -1,5 +1,6 @@
 package ani.rss.util.other;
 
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.GsonStatic;
 import ani.rss.entity.*;

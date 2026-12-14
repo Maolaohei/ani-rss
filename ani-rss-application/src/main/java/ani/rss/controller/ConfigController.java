@@ -31,13 +31,11 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.resource.ResourceUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.text.StrFormatter;
-import cn.hutool.core.util.ClassUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.util.URLUtil;
 import cn.hutool.core.util.ZipUtil;
-import cn.hutool.extra.spring.SpringUtil;
 import cn.hutool.http.HttpRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.Resource;
@@ -55,9 +53,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -262,6 +261,13 @@ public class ConfigController extends BaseController {
     }
 
     @Auth
+    @Operation(summary = "下载器列表")
+    @PostMapping("/downloadTools")
+    public Result<List<String>> downloadTools() {
+        return Result.success(TorrentUtil.listDownloadTools());
+    }
+
+    @Auth
     @Operation(summary = "下载器测试")
     @PostMapping("/downloadLoginTest")
     public Result<Void> downloadLoginTest(@RequestBody Config config) {
@@ -271,11 +277,8 @@ public class ConfigController extends BaseController {
         if ("Alist".equals(download)) {
             download = "OpenList";
         }
-        // 白名单校验：请求体可控的下载器类型不得反射加载任意类
-        Set<String> allowedTools = Set.of("qBittorrent", "Transmission", "Aria2", "OpenList");
-        Assert.isTrue(allowedTools.contains(download), "不支持的下载工具类型: " + download);
-        Class<BaseDownload> loadClass = ClassUtil.loadClass("ani.rss.download." + download);
-        BaseDownload baseDownload = SpringUtil.getBean(loadClass);
+        Assert.notBlank(download, "下载工具类型不能为空");
+        BaseDownload baseDownload = TorrentUtil.getDownload(download);
         Boolean login = baseDownload.login(true, config);
         if (login) {
             return Result.success("登录成功");
@@ -359,6 +362,7 @@ public class ConfigController extends BaseController {
         File stagingDir = new File(configDir, "import-staging-" + ts);
         FileUtil.del(stagingDir);
         FileUtil.mkdir(stagingDir);
+        boolean hasPlugins = false;
 
         try {
             @Cleanup
@@ -376,28 +380,39 @@ public class ConfigController extends BaseController {
                 throw new IllegalArgumentException("备份包解压后过大(>200MB)，已拒绝导入");
             }
 
-            // P0-4：两阶段提交——torrents 改名备份而非直接删除，全量 move 成功后再删 bak；
-            // 任一步失败回滚 bak，避免"已删旧种子 + 新配置半截"的永久丢失窗口。
-            File torrentsDir = new File(configDir, "torrents");
-            File torrentsBak = new File(configDir, "torrents.bak-" + ts);
-            boolean hasTorrentsBak = false;
-            if (torrentsDir.exists()) {
-                FileUtil.move(torrentsDir, torrentsBak, true);
-                hasTorrentsBak = true;
-            }
+            // P0-4：逐项改名备份后再替换，全量成功才删除备份；任一步失败按相反顺序恢复。
+            // 插件目录单独放到 plugins.pending，由下次启动时应用，避免 Windows 下 JAR 被类加载器占用。
+            File backupDir = new File(configDir, "import-backup-" + ts);
+            FileUtil.mkdir(backupDir);
+            File pendingPlugins = new File(configDir, "plugins.pending");
+            List<File[]> backedUp = new ArrayList<>();
             try {
+                if (pendingPlugins.exists()) {
+                    File pendingBak = new File(backupDir, "plugins.pending");
+                    FileUtil.move(pendingPlugins, pendingBak, true);
+                    backedUp.add(new File[]{pendingPlugins, pendingBak});
+                }
                 for (File item : stagedItems) {
+                    if ("plugins".equals(item.getName())) {
+                        FileUtil.move(item, pendingPlugins, true);
+                        hasPlugins = true;
+                        continue;
+                    }
+                    File existing = new File(configDir, item.getName());
+                    if (existing.exists()) {
+                        File existingBak = new File(backupDir, item.getName());
+                        FileUtil.move(existing, existingBak, true);
+                        backedUp.add(new File[]{existing, existingBak});
+                    }
                     FileUtil.move(item, configDir, true);
                 }
-                // 全成功才删 bak
-                if (hasTorrentsBak) {
-                    FileUtil.del(torrentsBak);
-                }
+                FileUtil.del(backupDir);
             } catch (Exception moveEx) {
-                // 回滚：清掉已搬入的半截文件（仅本次 staged 的顶层项），恢复 torrents
+                // 回滚：清掉已搬入的新内容，再按相反顺序恢复备份
                 for (File item : stagedItems) {
-                    File moved = new File(configDir, item.getName());
-                    // 只删本次搬入且与暂存同名的顶层项，避免误删用户原有文件
+                    File moved = "plugins".equals(item.getName())
+                            ? pendingPlugins
+                            : new File(configDir, item.getName());
                     if (moved.exists() && !moved.equals(stagingDir)) {
                         try {
                             FileUtil.del(moved);
@@ -405,13 +420,21 @@ public class ConfigController extends BaseController {
                         }
                     }
                 }
-                if (hasTorrentsBak && !torrentsDir.exists()) {
+                for (int i = backedUp.size() - 1; i >= 0; i--) {
+                    File[] pair = backedUp.get(i);
+                    File original = pair[0];
+                    File backup = pair[1];
+                    if (!backup.exists()) {
+                        continue;
+                    }
                     try {
-                        FileUtil.move(torrentsBak, torrentsDir, true);
+                        FileUtil.del(original);
+                        FileUtil.move(backup, original, true);
                     } catch (Exception rollbackEx) {
                         moveEx.addSuppressed(rollbackEx);
                     }
                 }
+                FileUtil.del(backupDir);
                 throw moveEx;
             }
         } catch (Exception e) {
@@ -427,7 +450,7 @@ public class ConfigController extends BaseController {
         AniUtil.load();
         taskService.restart();
 
-        return Result.success("导入成功");
+        return Result.success(hasPlugins ? "导入成功，包含插件文件，请重启后生效" : "导入成功");
     }
 
     @Operation(summary = "存活测试")
@@ -464,6 +487,7 @@ public class ConfigController extends BaseController {
                         || normalized.equals("database.db")
                         || normalized.startsWith("torrents/")
                         || normalized.startsWith("files/")
+                        || normalized.startsWith("plugins/")
                         || normalized.endsWith("/");
                 Assert.isTrue(allowed, "备份包包含未授权文件: " + name);
 

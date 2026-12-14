@@ -4,16 +4,17 @@ import ani.rss.annotation.Auth;
 import ani.rss.entity.Ani;
 import ani.rss.entity.BgmInfo;
 import ani.rss.entity.NotificationConfig;
+import ani.rss.entity.PluginInfo;
 import ani.rss.entity.web.Result;
 import ani.rss.enums.NotificationStatusEnum;
 import ani.rss.enums.NotificationTypeEnum;
 import ani.rss.notification.BaseNotification;
 import ani.rss.notification.TelegramNotification;
+import ani.rss.service.PluginService;
 import ani.rss.util.other.AniUtil;
 import ani.rss.util.other.BgmUtil;
 import ani.rss.util.other.NotificationUtil;
 import ani.rss.util.other.TmdbUtils;
-import cn.hutool.core.util.ReflectUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,6 +23,7 @@ import wushuo.tmdb.api.entity.Tmdb;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.List;
 
 @RestController
 public class NotificationController extends BaseController {
@@ -30,9 +32,10 @@ public class NotificationController extends BaseController {
     @Operation(summary = "测试通知")
     @PostMapping("/testNotification")
     public Result<Void> testNotification(@RequestBody NotificationConfig notificationConfig) {
-        NotificationTypeEnum notificationType = notificationConfig.getNotificationType();
-        Class<? extends BaseNotification> aClass = NotificationUtil.NOTIFICATION_MAP.get(notificationType);
-        BaseNotification baseNotification = ReflectUtil.newInstance(aClass);
+        BaseNotification baseNotification = NotificationUtil.resolveNotification(notificationConfig);
+        if (baseNotification == null) {
+            return Result.error("通知类型或插件不存在");
+        }
         Ani ani = AniUtil.createAni();
         BgmInfo bgmInfo = BgmUtil.getBgmInfo("292970", true);
         BgmUtil.toAni(bgmInfo, ani);
@@ -61,6 +64,13 @@ public class NotificationController extends BaseController {
         } catch (Exception e) {
             return Result.error("发送失败：" + e.getMessage());
         }
+    }
+
+    @Auth
+    @Operation(summary = "通知插件列表")
+    @PostMapping("/notificationPlugins")
+    public Result<List<PluginInfo>> notificationPlugins() {
+        return Result.success(PluginService.listLoadedNotificationPlugins());
     }
 
     @Auth
