@@ -37,14 +37,6 @@
       <OpenListUploadNotificationView v-model:config="props.config" v-model:notification-config="notificationConfig"/>
       <ExtraChannelsNotificationView v-model:config="props.config" v-model:notification-config="notificationConfig"/>
       <PluginNotificationView :notification-config="notificationConfig" :plugin="currentPlugin"/>
-      <SettingsItem label="顺序">
-        <div>
-          <el-input-number
-              v-model="notificationConfig['sort']"
-              class="notification-input-width"
-          />
-        </div>
-      </SettingsItem>
       <SettingsItem label="重试">
         <el-input-number
             :min="0"

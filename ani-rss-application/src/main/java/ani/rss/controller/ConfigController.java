@@ -10,12 +10,17 @@ import ani.rss.config.CronConfig;
 import ani.rss.download.BaseDownload;
 import ani.rss.entity.Config;
 import ani.rss.entity.Global;
+import ani.rss.entity.PluginInfo;
 import ani.rss.entity.ProxyTest;
+import ani.rss.entity.Theme;
+import ani.rss.entity.Themes;
 import ani.rss.entity.web.ContentType;
 import ani.rss.entity.web.Header;
 import ani.rss.entity.web.Result;
 import ani.rss.entity.web.ResultCode;
 import ani.rss.service.ClearService;
+import ani.rss.service.ConfigService;
+import ani.rss.service.PluginService;
 import ani.rss.service.TaskService;
 import ani.rss.start.BaseStart;
 import ani.rss.util.basic.HttpReq;
@@ -72,6 +77,9 @@ public class ConfigController extends BaseController {
 
     @Resource
     private ClearService clearService;
+
+    @Resource
+    private ConfigService configService;
 
     /**
      * 构建信息
@@ -268,6 +276,13 @@ public class ConfigController extends BaseController {
     }
 
     @Auth
+    @Operation(summary = "已加载的下载器插件列表")
+    @PostMapping("/downloadPlugins")
+    public Result<List<PluginInfo>> downloadPlugins() {
+        return Result.success(PluginService.listLoadedDownloadPlugins());
+    }
+
+    @Auth
     @Operation(summary = "下载器测试")
     @PostMapping("/downloadLoginTest")
     public Result<Void> downloadLoginTest(@RequestBody Config config) {
@@ -322,6 +337,44 @@ public class ConfigController extends BaseController {
         customCss = StrUtil.blankToDefault(customCss, "/* empty css */");
 
         write(200, ContentType.TEXT_CSS, customCss);
+    }
+
+    /**
+     * 返回当前主题的 CSS 入口，由浏览器加载主题样式。
+     */
+    @Operation(summary = "主题")
+    @GetMapping("/theme.css")
+    public void themeCss() {
+        HttpServletResponse response = Global.RESPONSE.get();
+        // 禁用缓存，以便切换主题后获取最新样式入口
+        setCacheControl(response, 0);
+
+        Theme theme = ConfigUtil.CONFIG.getTheme();
+
+        // 默认主题没有外部样式地址，直接返回空 CSS
+        if (theme == null || StrUtil.isBlank(theme.getUrl())) {
+            write(200, ContentType.TEXT_CSS, "/* empty css */");
+            return;
+        }
+
+        Long t = theme.getT() == null ? 0L : theme.getT();
+        // 通过 CSS @import 引入当前选中的主题样式
+        String s = StrUtil.format("@import url('{}?t={}');", theme.getUrl(), t);
+        write(200, ContentType.TEXT_CSS, s);
+    }
+
+    /**
+     * 获取可选主题及其分类标签。
+     *
+     * @param refresh 是否强制刷新本地主题列表缓存
+     * @return 主题列表
+     */
+    @Auth
+    @Operation(summary = "主题列表")
+    @GetMapping("/themes")
+    public Result<Themes> themes(@RequestParam(value = "refresh", defaultValue = "false") Boolean refresh) {
+        Themes themes = configService.themes(refresh);
+        return Result.success(themes);
     }
 
     @Auth

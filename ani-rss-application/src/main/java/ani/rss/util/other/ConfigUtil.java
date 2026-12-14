@@ -7,6 +7,7 @@ import ani.rss.entity.Config;
 import ani.rss.entity.Login;
 import ani.rss.entity.NotificationConfig;
 import ani.rss.entity.QualityProfile;
+import ani.rss.entity.Theme;
 import ani.rss.enums.BgmTokenTypeEnum;
 import ani.rss.enums.NotificationStatusEnum;
 import ani.rss.enums.OffsetTypeEnum;
@@ -40,6 +41,7 @@ import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -165,6 +167,7 @@ public class ConfigUtil {
                 .setDownloadRetry(3)
                 .setDownloadToolUsername(downloadToolUsername)
                 .setDownloadToolPassword(downloadToolPassword)
+                .setDownloadPluginParams(new LinkedHashMap<>())
                 .setQbUseDownloadPath(false)
                 .setQbContentLayout("Original")
                 .setRatioLimit(-2)
@@ -222,6 +225,8 @@ public class ConfigUtil {
                 .setAutoUpdate(false)
                 .setVersion("")
                 .setBgmImageSize("medium")
+                // 默认主题不加载外部 CSS
+                .setTheme(new Theme("默认", "", "", List.of()))
                 .setCustomCss("")
                 .setCustomJs("")
                 .setCustomEpisode(false)

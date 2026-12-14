@@ -51,6 +51,11 @@ public class PluginService {
     private static final String DELETE_QUEUE = ".delete-queue";
 
     /**
+     * 已注册的下载器插件元信息表（key = 下载器实现类简单名）
+     */
+    private static final Map<String, PluginInfo> LOADED_DOWNLOAD_PLUGINS = new LinkedHashMap<>();
+
+    /**
      * 已注册的通知插件元信息表（key = 通知实现类简单名）
      */
     private static final Map<String, PluginInfo> LOADED_NOTIFICATION_PLUGINS = new LinkedHashMap<>();
@@ -188,6 +193,7 @@ public class PluginService {
         }
 
         // 1. 扫描并注册下载器插件（BaseDownload）
+        LOADED_DOWNLOAD_PLUGINS.clear();
         ClassScanner downloadScanner = new ClassScanner("ani.rss.download",
                 clazz -> BaseDownload.class.isAssignableFrom(clazz)
                         && !clazz.isInterface()
@@ -199,7 +205,10 @@ public class PluginService {
                 Object bean = ReflectUtil.newInstance(clazz);
                 SpringUtil.getConfigurableBeanFactory().autowireBean(bean);
                 SpringUtil.registerBean("plugin-" + clazz.getSimpleName(), bean);
-                log.info("注册下载器插件 {}", clazz.getSimpleName());
+                String downloadName = clazz.getSimpleName();
+                PluginInfo meta = resolveClassPluginInfo(clazz, jarByPath, downloadName, TYPE_DOWNLOAD);
+                LOADED_DOWNLOAD_PLUGINS.put(downloadName, meta);
+                log.info("注册下载器插件 {} ({})", meta.getName(), downloadName);
             } catch (Throwable e) {
                 log.error("注册下载器插件失败 {}: {}", clazz.getName(), e.getMessage());
             }
@@ -221,13 +230,20 @@ public class PluginService {
                 // 插件 Bean 使用独立命名，避免与内置通知渠道（如 FeishuNotification）重名冲突。
                 String beanName = "plugin-" + clazz.getSimpleName();
                 SpringUtil.registerBean(beanName, bean);
-                PluginInfo meta = resolveClassPluginInfo(clazz, jarByPath, beanName);
+                PluginInfo meta = resolveClassPluginInfo(clazz, jarByPath, beanName, TYPE_NOTIFICATION);
                 LOADED_NOTIFICATION_PLUGINS.put(beanName, meta);
                 log.info("注册通知插件 {} ({})", meta.getName(), clazz.getSimpleName());
             } catch (Throwable e) {
                 log.error("注册通知插件失败 {}: {}", clazz.getName(), e.getMessage());
             }
         }
+    }
+
+    /**
+     * 获取已加载的全部下载器插件元信息（供前端动态渲染插件参数表单）
+     */
+    public static List<PluginInfo> listLoadedDownloadPlugins() {
+        return new ArrayList<>(LOADED_DOWNLOAD_PLUGINS.values());
     }
 
     /**
@@ -296,7 +312,8 @@ public class PluginService {
         }
     }
 
-    private static PluginInfo resolveClassPluginInfo(Class<?> clazz, Map<String, LoadedPluginJar> jarByPath, String beanName) {
+    private static PluginInfo resolveClassPluginInfo(Class<?> clazz, Map<String, LoadedPluginJar> jarByPath,
+                                                     String beanName, String type) {
         PluginInfo sourceInfo = null;
         try {
             if (Objects.nonNull(clazz.getProtectionDomain())
@@ -316,13 +333,13 @@ public class PluginService {
                     .setDescription(sourceInfo.getDescription())
                     .setVersion(sourceInfo.getVersion())
                     .setFilename(sourceInfo.getFilename())
-                    .setType(TYPE_NOTIFICATION)
+                    .setType(type)
                     .setParams(sourceInfo.getParams());
         } else {
             meta.setName(beanName)
-                    .setType(TYPE_NOTIFICATION);
+                    .setType(type);
         }
-        // id 使用注册 Bean 名，便于 NotificationConfig.pluginName 精准绑定；兼容旧配置时再按类名回退。
+        // id 使用实现类名，便于下载器 downloadToolType / 通知 NotificationConfig.pluginName 精准绑定
         meta.setId(beanName);
         return meta;
     }
@@ -500,17 +517,20 @@ public class PluginService {
         String owner = StrUtil.trim(plugin.getOwner());
         String repo = StrUtil.trim(plugin.getRepo());
         String filename = StrUtil.trim(plugin.getFilename());
+        String version = StrUtil.trim(plugin.getVersion());
 
         Assert.isTrue(StrUtil.isNotBlank(owner) && StrUtil.isNotBlank(repo), "插件缺少 GitHub 仓库信息");
+        Assert.isTrue(StrUtil.isNotBlank(version), "插件缺少版本号信息");
         validateFilename(filename);
 
         String currentAniVersion = MavenUtils.getVersion();
         Assert.isTrue(isCompatible(currentAniVersion, plugin.getMinVersion()),
                 "当前 ani-rss 版本（{}）低于插件最低要求（{}）", currentAniVersion, plugin.getMinVersion());
 
-        UpdateInfo updateInfo = githubService.getUpdateInfo(owner, repo, filename, "0.0.0");
+        String tag = StrUtil.startWithIgnoreCase(version, "v") ? version : "v" + version;
+        UpdateInfo updateInfo = githubService.getReleaseInfoByTag(owner, repo, tag, filename);
         Assert.isTrue(Objects.nonNull(updateInfo) && StrUtil.isNotBlank(updateInfo.getDownloadUrl()),
-                "未在 GitHub Release 中找到附件 {}", filename);
+                "未在 GitHub Release ({}) 中找到附件 {}", tag, filename);
 
         log.info("下载插件 {} -> {}", filename, updateInfo.getDownloadUrl());
 

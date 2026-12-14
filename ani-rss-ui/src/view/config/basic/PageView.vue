@@ -1,4 +1,6 @@
 <template>
+  <ThemeDialogView ref="themeDialogRef" v-model="selectedTheme"/>
+
   <el-dialog v-model="jsDialogVisible" align-center center title="自定义JS" width="800">
     <el-input v-model:model-value="props.config['customJs']" :rows="6"
               type="textarea"/>
@@ -118,6 +120,48 @@
       CSS
     </el-button>
   </SettingsItem>
+  <SettingsItem label="在线主题">
+    <div class="online-theme-bar">
+      <div class="online-theme-info">
+        <span class="online-theme-icon">
+          <el-icon><Brush/></el-icon>
+        </span>
+        <div class="online-theme-copy">
+          <div class="online-theme-head">
+            <span class="online-theme-title">在线主题</span>
+            <span class="online-theme-current" :class="{ 'is-custom': Boolean(selectedTheme.url) }">
+              {{ selectedTheme.name || '默认' }}
+            </span>
+            <a
+                v-if="selectedTheme.author"
+                class="online-theme-author"
+                :href="`https://github.com/${encodeURIComponent(selectedTheme.author)}`"
+                target="_blank"
+                rel="noopener noreferrer">
+              @{{ selectedTheme.author }}
+            </a>
+            <span
+                v-for="tag in (selectedTheme.tags || []).slice(0, 3)"
+                :key="tag"
+                class="online-theme-tag">
+              {{ tag }}
+            </span>
+          </div>
+          <div class="online-theme-desc">
+            {{ selectedTheme.url ? (selectedTheme.description || selectedTheme.url) : '当前使用 ANI-RSS 默认外观，可选择在线社区主题一键切换' }}
+          </div>
+        </div>
+      </div>
+      <div class="online-theme-actions">
+        <el-button v-if="selectedTheme.url" text size="small" @click="resetTheme">
+          恢复默认
+        </el-button>
+        <el-button type="primary" plain size="small" @click="themeDialogRef?.show()">
+          选择主题
+        </el-button>
+      </div>
+    </div>
+  </SettingsItem>
   <SettingsItem label="WebUI">
     <UploadView url="api/webui/upload" :callback="callback" :extensions="['zip']">
       <el-button bg icon="Upload">选择文件并上传</el-button>
@@ -126,9 +170,11 @@
 </template>
 
 <script setup>
-import {ref} from "vue";
+import {computed, ref} from "vue";
 import {Adjust, Css3Alt, Js, Moon, Sun} from "@vicons/fa";
+import {Brush} from "@element-plus/icons-vue";
 import {
+  applyThemeUrl,
   color,
   colorChange,
   coverClickAction,
@@ -143,6 +189,7 @@ import {
 } from "@/js/global.js";
 import {ElMessage} from "element-plus";
 import UploadView from "@/view/custom/UploadView.vue";
+import ThemeDialogView from "@/view/config/basic/ThemeDialogView.vue";
 import SettingsItem from "@/view/custom/SettingsItem.vue";
 
 let predefineColors = ref([
@@ -156,6 +203,31 @@ let predefineColors = ref([
 
 let jsDialogVisible = ref(false)
 let cssDialogVisible = ref(false)
+let themeDialogRef = ref()
+
+const defaultTheme = () => ({
+  name: '默认',
+  author: '',
+  description: '',
+  url: '',
+  tags: [],
+  t: 0
+})
+
+const selectedTheme = computed({
+  get: () => props.config?.theme || defaultTheme(),
+  set: value => {
+    const nextTheme = value || defaultTheme()
+    if (props.config) {
+      props.config.theme = nextTheme
+    }
+    applyThemeUrl(nextTheme.url, nextTheme.t)
+  }
+})
+
+const resetTheme = () => {
+  selectedTheme.value = defaultTheme()
+}
 
 let callback = res => {
   let {code, message} = res
@@ -176,5 +248,124 @@ let props = defineProps(['config'])
 
 .mt-8 {
   margin-top: 8px;
+}
+
+.online-theme-bar {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border);
+  background: var(--el-fill-color-lighter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.online-theme-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.online-theme-icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+}
+
+.online-theme-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.online-theme-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.online-theme-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.online-theme-current {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color);
+}
+
+.online-theme-current.is-custom {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 15%, transparent);
+}
+
+.online-theme-author {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.online-theme-author:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.online-theme-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+}
+
+.online-theme-desc {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online-theme-actions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .online-theme-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .online-theme-actions {
+    justify-content: flex-end;
+  }
 }
 </style>

@@ -23,6 +23,42 @@
 
 ---
 
+## 4.0.3 增量（2026-12）
+
+### 新：下载器插件动态参数（跟进 537a8bb4）
+
+- 下载器插件可声明 `params.fields`，设置页按字段类型（switch / number / select / textarea / password / text）动态渲染并写入 `Config.downloadPluginParams`；
+- 新增 `POST /api/downloadPlugins` 与 `PluginService.listLoadedDownloadPlugins()`，插件 id 使用下载器实现类 simpleName，与本地 `downloadToolType` 匹配；
+- 版本号升至 `4.0.3`。
+
+### 新：订阅源海报墙（跟进 5382ab78 / 61704418 / bf7a692e）
+
+- Mikan、AniBT、AnimeGarden 三个订阅源弹窗新增「列表模式 / 海报墙模式」切换（默认列表，localStorage 持久化）；
+- 新增 `RssSourcePosterGridView`：海报卡片、评分、已订阅标记、选中面板与自适应网格；
+- 同步调整 Mikan、AnimeGarden、AniBT 封面图质量和尺寸。
+
+### 新：插件市场页面重做与排序（跟进 f6e9a88f / 1dc49e6f）
+
+- 重做 PluginView 插件市场页（搜索结果筛选、状态徽标、上传、更新全部等）；
+- 支持按默认 / 名称排序，已安装插件置顶，并使用 `ani-rss-plugin-sort` 持久化。
+
+### 新：在线主题与主题排序（补齐 3ce34477e / a8ec3dce3 / 1dc49e6f ThemeDialogView）
+
+- 新增 `/api/themes`（支持 refresh、一天本地缓存）与 `/api/theme.css`，`Config` 增加 `theme` 字段；
+- 设置页新增在线主题选择条与 `ThemeDialogView`：搜索、标签筛选、作者链接、默认 / 名称排序（`ani-rss-theme-sort` 持久化）。
+
+### 变更：通知渠道拖拽排序（跟进 e1e9a1a0）
+
+- 通知渠道卡片支持拖拽及上下移调整顺序，移除手动填写 `sort` 的输入框；
+- 通知配置页补充已启用 / 总数统计和列表动画。
+
+### 修复：插件按版本 tag 安装（跟进 99af298c）
+
+- 安装插件时按 `plugin.version` 对应的 GitHub Release Tag 获取附件（无 v 前缀时自动补 `v`）；
+- 缺失版本号时给出明确错误；`GithubService` 增加 `getReleaseByTag` / `getReleaseInfoByTag`。
+
+---
+
 ## 4.0.0 增量（2026-12）
 
 ### 新：4.0 插件系统

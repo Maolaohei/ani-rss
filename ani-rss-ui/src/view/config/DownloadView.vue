@@ -8,11 +8,72 @@
       <SettingsItem label="下载工具">
         <el-select v-model:model-value="props.config.downloadToolType">
           <el-option v-for="item in downloadSelect"
-                     :key="item"
-                     :label="item"
-                     :value="item"/>
+                     :key="item.value"
+                     :label="item.label"
+                     :value="item.value"/>
         </el-select>
       </SettingsItem>
+      <template v-if="usePluginDynamicFields">
+        <SettingsItem v-for="field in currentPluginFields" :key="field.key"
+                      :label="(field.label || field.key) + (field.required ? ' *' : '')">
+          <div class="full-width">
+            <el-switch v-if="field.type === 'switch'" v-model="downloadPluginParams[field.key]"/>
+            <el-input-number
+                v-else-if="field.type === 'number'"
+                v-model="downloadPluginParams[field.key]"
+                :min="field.min"
+                :max="field.max"
+                class="full-width"/>
+            <el-select
+                v-else-if="field.type === 'select'"
+                v-model="downloadPluginParams[field.key]"
+                :placeholder="field.placeholder || '请选择'"
+                class="full-width">
+              <el-option
+                  v-for="opt in normalizeOptions(field.options)"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"/>
+            </el-select>
+            <el-input
+                v-else-if="field.type === 'textarea'"
+                v-model="downloadPluginParams[field.key]"
+                type="textarea"
+                :autosize="{ minRows: 2, maxRows: 6 }"
+                :placeholder="field.placeholder || ''"/>
+            <el-input
+                v-else-if="field.type === 'password'"
+                v-model.trim="downloadPluginParams[field.key]"
+                show-password
+                autocomplete="new-password"
+                :placeholder="field.placeholder || ''">
+              <template #prefix>
+                <el-icon class="el-input__icon">
+                  <Key/>
+                </el-icon>
+              </template>
+            </el-input>
+            <el-input
+                v-else
+                v-model.trim="downloadPluginParams[field.key]"
+                autocomplete="new-password"
+                :placeholder="field.placeholder || ''">
+              <template v-if="/(host|url)$/i.test(field.key || '')" #prefix>
+                <el-icon class="el-input__icon">
+                  <Link/>
+                </el-icon>
+              </template>
+              <template v-else-if="/(username|user)$/i.test(field.key || '')" #prefix>
+                <el-icon class="el-input__icon">
+                  <User/>
+                </el-icon>
+              </template>
+            </el-input>
+            <div v-if="field.desc" class="plugin-field-desc">{{ field.desc }}</div>
+          </div>
+        </SettingsItem>
+      </template>
+      <template v-if="!usePluginDynamicFields">
       <SettingsItem label="地址">
         <el-input v-model.trim="props.config.downloadToolHost" placeholder="http://192.168.1.x:8080"
                   autocomplete="new-password"/>
@@ -184,6 +245,7 @@
           </el-input>
         </SettingsItem>
       </template>
+      </template>
       <SettingsItem>
         <div class="download-test-button">
           <el-button @click="downloadLoginTest" bg text :loading="downloadLoginTestLoading" icon="Odometer">测试
@@ -322,31 +384,100 @@
 
 <script setup>
 import SettingsItem from "@/view/custom/SettingsItem.vue";
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {ElMessage, ElText} from "element-plus";
-import {Key, User} from "@element-plus/icons-vue";
+import {Key, Link, User} from "@element-plus/icons-vue";
 import qBittorrentView from "@/view/config/download/qBittorrentView.vue";
 import PrioKeysView from "@/view/config/PrioKeysView.vue";
 import CustomTagsView from "@/view/config/CustomTagsView.vue";
 import * as http from "@/js/http.js";
 
-const downloadSelect = ref([
-  'qBittorrent',
-  'Transmission',
-  'Aria2',
-  'OpenList'
-])
+const props = defineProps(['config'])
+
+const builtInDownloadTools = ['qBittorrent', 'Transmission', 'Aria2', 'OpenList']
+const downloadToolNames = ref([...builtInDownloadTools])
+const downloadPluginMap = ref({})
+const downloadSelect = computed(() => downloadToolNames.value.map(name => {
+  const meta = downloadPluginMap.value[name]
+  return {label: meta?.name || name, value: name}
+}))
+
+const currentDownloadPlugin = computed(() => {
+  const type = props.config?.downloadToolType
+  if (!type || builtInDownloadTools.includes(type)) {
+    return null
+  }
+  return downloadPluginMap.value[type] || null
+})
+
+const currentPluginFields = computed(() => {
+  const fields = currentDownloadPlugin.value?.params?.fields
+  return Array.isArray(fields) ? fields : []
+})
+
+// 外部下载插件声明了 params.fields 时，使用自定义动态参数表单写入 downloadPluginParams
+const usePluginDynamicFields = computed(() =>
+    Boolean(currentDownloadPlugin.value) && currentPluginFields.value.length > 0
+)
+
+const downloadPluginParams = computed(() => {
+  if (!props.config.downloadPluginParams || typeof props.config.downloadPluginParams !== 'object') {
+    props.config.downloadPluginParams = {}
+  }
+  return props.config.downloadPluginParams
+})
+
+const normalizeOptions = options => {
+  if (!Array.isArray(options)) {
+    return []
+  }
+  return options.map(opt => {
+    if (typeof opt === 'object' && opt !== null) {
+      return {label: opt.label ?? String(opt.value ?? ''), value: opt.value}
+    }
+    return {label: String(opt), value: opt}
+  })
+}
+
+watch(
+    () => [props.config?.downloadToolType, currentPluginFields.value],
+    () => {
+      if (!usePluginDynamicFields.value) {
+        return
+      }
+      const params = downloadPluginParams.value
+      for (const field of currentPluginFields.value) {
+        if (field.key && params[field.key] === undefined && field.default !== undefined) {
+          params[field.key] = field.default
+        }
+      }
+    },
+    {immediate: true}
+)
 
 onMounted(() => {
   http.downloadTools()
       .then(res => {
         if (Array.isArray(res.data) && res.data.length > 0) {
-          downloadSelect.value = res.data
+          downloadToolNames.value = res.data
         }
       })
       .catch(() => {
         // 接口失败时保留内置列表，不影响其余设置
       })
+  http.downloadPlugins()
+      .then(res => {
+        if (Array.isArray(res.data)) {
+          const map = {}
+          for (const plugin of res.data) {
+            if (plugin?.id) {
+              map[plugin.id] = plugin
+            }
+          }
+          downloadPluginMap.value = map
+        }
+      })
+      .catch(() => {})
 })
 
 const offlineList = ref([
@@ -414,8 +545,6 @@ let testPathTemplate = (path) => {
 }
 
 let activeName = ref([])
-
-let props = defineProps(['config'])
 </script>
 
 <style scoped>
@@ -445,6 +574,12 @@ let props = defineProps(['config'])
 
 .download-danger-text {
   color: var(--el-color-danger);
+}
+
+.plugin-field-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--el-text-color-secondary);
 }
 
 .settings-section-advanced :deep(.el-collapse) {

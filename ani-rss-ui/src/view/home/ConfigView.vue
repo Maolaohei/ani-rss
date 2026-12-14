@@ -83,6 +83,7 @@ import LoginConfigView from "@/view/config/LoginConfigView.vue";
 import AfdianView from "@/view/config/AfdianView.vue";
 import PageHeaderView from "@/view/custom/PageHeaderView.vue";
 import {configData} from "@/js/config.js";
+import {applyThemeUrl} from "@/js/global.js";
 import {matchSettings} from "@/js/settings-search.js";
 import * as http from "@/js/http.js";
 
@@ -151,6 +152,7 @@ const loadConfig = () => {
 const saveConfig = () => {
   configButtonLoading.value = true
   let my_config = JSON.parse(JSON.stringify(config.value))
+  const prevTheme = JSON.parse(JSON.stringify(config.value.theme || {}))
 
   let username = my_config.login.username.trim()
   let password = my_config.login.password.trim()
@@ -162,6 +164,9 @@ const saveConfig = () => {
 
   http.setConfig(my_config)
       .then(res => {
+        if ((my_config.theme?.url || '') !== (prevTheme.url || '') || my_config.theme?.t !== prevTheme.t) {
+          applyThemeUrl(my_config.theme?.url || '', my_config.theme?.t)
+        }
         ElMessage.success(res.message)
         window.$reLoadList?.()
       })

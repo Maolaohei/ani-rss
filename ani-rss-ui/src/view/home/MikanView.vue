@@ -47,6 +47,16 @@
                       }"
                       @keyup.enter="search"/>
             <el-button :loading="searchLoading" bg icon="Search" text @click="search">搜索</el-button>
+            <el-segmented v-model="viewMode" :options="VIEW_MODE_OPTIONS" class="view-mode-switch"
+                          @change="selectName = ''">
+              <template #default="{ item }">
+                <el-tooltip :content="item.label" placement="top" :show-after="300">
+                  <span class="view-mode-option" :aria-label="item.label">
+                    <el-icon><component :is="item.icon"/></el-icon>
+                  </span>
+                </el-tooltip>
+              </template>
+            </el-segmented>
           </div>
           <div v-if="data.seasons.length" class="flex season-selector">
             <el-select v-model:model-value="seasonSelect" class="season-select"
@@ -63,7 +73,7 @@
             <el-tab-pane v-for="week in data.weeks" :key="week.weekLabel"
                          :label="week.weekLabel" :name="week.weekLabel" lazy>
               <el-scrollbar class="week-pane-scrollbar">
-                <div class="collapse-content">
+                <div v-show="viewMode === 'list'" class="collapse-content">
                   <el-collapse accordion @change="collapseChange">
                     <el-collapse-item v-for="it in week.items" :name="it.url">
                       <template #title>
@@ -139,6 +149,65 @@
                     </el-collapse-item>
                   </el-collapse>
                 </div>
+                <div v-if="viewMode === 'grid'" class="collapse-content poster-wall-content">
+                  <RssSourcePosterGridView :items="toPosterItems(week.items)"
+                                           :selected="selectName ? String(selectName) : ''"
+                                           :loading="loading"
+                                           @toggle="togglePoster">
+                    <template #default="{ anime }">
+                      <div v-loading="groupLoading" class="group-content">
+                        <el-collapse accordion>
+                          <el-collapse-item v-for="group in groups[anime.id]">
+                            <template #title>
+                              <div class="group-title-wrapper">
+                                <div class="group-checkbox-wrapper">
+                                  <el-checkbox :value="JSON.stringify(group)" class="checkbox-margin" @click.stop/>
+                                </div>
+                                <div class="group-label">
+                                  <el-text style="max-width: 100px;" truncated>{{ group.label }}</el-text>
+                                  &nbsp;
+                                  <el-text class="mx-1" size="small">{{ group['updateDay'] }}</el-text>
+                                </div>
+                                <div v-if="showTag()">
+                                  <el-tag v-for="tag in group['groupRegex']['tags']"
+                                          class="tag-margin">
+                                    {{ tag }}
+                                  </el-tag>
+                                </div>
+                                <div class="group-action">
+                                  <el-button bg @click.stop="callback(group)" icon="Plus">
+                                    添加
+                                  </el-button>
+                                </div>
+                              </div>
+                            </template>
+                            <div class="group-items">
+                              <div v-for="ti in group.items" class="item-margin">
+                                <el-card shadow="never">
+                                  <div>
+                                    <h5>
+                                      {{ ti.title }}
+                                    </h5>
+                                    <div class="item-footer">
+                                      <p>
+                                        {{ ti['formatSize'] }}
+                                        {{ ti['createdAt'] }}
+                                      </p>
+                                      <div>
+                                        <el-button :icon="DocumentCopy" bg text @click="copy(ti['magnet'])"/>
+                                        <el-button :icon="DownloadIcon" bg text @click="openUrl(ti['torrent'])"/>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </el-card>
+                              </div>
+                            </div>
+                          </el-collapse-item>
+                        </el-collapse>
+                      </div>
+                    </template>
+                  </RssSourcePosterGridView>
+                </div>
               </el-scrollbar>
             </el-tab-pane>
           </el-tabs>
@@ -150,11 +219,13 @@
 
 <script setup>
 import {ref} from "vue";
+import {useLocalStorage} from "@vueuse/core";
 import {ElMessage, ElText} from "element-plus";
-import {DocumentCopy, Download as DownloadIcon} from "@element-plus/icons-vue";
+import {DocumentCopy, Download as DownloadIcon, Grid, List} from "@element-plus/icons-vue";
 import {proxyImage} from "@/js/global.js";
 import * as http from "@/js/http.js";
 import {addAniWithDuplicateConfirm} from "@/js/addAni.js";
+import RssSourcePosterGridView from "@/view/home/RssSourcePosterGridView.vue";
 
 // 批量添加订阅
 let rssList = ref([]);
@@ -170,6 +241,21 @@ let data = ref({
 })
 
 let seasonSelect = ref('')
+
+const VIEW_MODE_OPTIONS = [
+  {value: 'list', label: '列表模式', icon: List},
+  {value: 'grid', label: '海报墙模式', icon: Grid}
+]
+// 默认使用列表模式，用户切换后自动持久化到 localStorage
+const viewMode = useLocalStorage('rss-source-view-mode', 'list')
+
+const toPosterItems = items => (items || []).map(it => ({
+  id: String(it.url),
+  title: it.title,
+  cover: it.cover,
+  score: Number(it.score) || 0,
+  exists: Boolean(it.exists)
+}))
 
 let show = (ani) => {
   seasonSelect.value = ''
@@ -281,6 +367,14 @@ let collapseChange = (v) => {
       })
 }
 
+
+let togglePoster = id => {
+  if (selectName.value === id) {
+    selectName.value = ''
+    return
+  }
+  collapseChange(id)
+}
 
 let matchDialogVisible = ref(false)
 
@@ -533,5 +627,42 @@ let openUrl = (url) => window.open(url)
   max-width: 500px;
   min-width: 200px;
   margin-bottom: 4px;
+}
+
+.view-mode-switch {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border);
+  background: var(--el-bg-color);
+  --el-segmented-bg-color: var(--el-bg-color);
+  --el-segmented-item-selected-bg-color: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  --el-segmented-item-selected-color: var(--el-color-primary);
+  --el-segmented-item-hover-bg-color: var(--el-fill-color-light);
+  --el-segmented-item-active-bg-color: var(--el-fill-color);
+  --el-border-radius-base: 6px;
+}
+
+.view-mode-switch :deep(.el-segmented__item) {
+  padding: 0;
+  min-height: 26px;
+}
+
+.view-mode-switch :deep(.el-segmented__item-selected) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 38%, transparent);
+}
+
+.view-mode-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  font-size: 15px;
+}
+
+.poster-wall-content {
+  padding-right: 8px;
 }
 </style>

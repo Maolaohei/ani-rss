@@ -75,7 +75,7 @@ public class AnimeGardenService {
             subject.setName(name)
                     .setId(bgmId)
                     // images 可能缺失
-                    .setCover(Objects.isNull(images) ? "" : StrUtil.nullToEmpty(images.getSmall()))
+                    .setCover(Objects.isNull(images) ? "" : StrUtil.nullToEmpty(images.getCommon()))
                     .setExists(true);
 
             week.setWeekLabel("搜索")
@@ -112,7 +112,7 @@ public class AnimeGardenService {
                             .orElse(0.0);
 
                     String cover = StrUtil.format(
-                            "https://bgm.animes.garden/bangumi/subject/{}/poster.jpeg?quality=small", id);
+                            "https://bgm.animes.garden/bangumi/subject/{}/poster.jpeg?quality=common", id);
 
                     boolean exists = bgmIdList.contains(subject.getId());
 

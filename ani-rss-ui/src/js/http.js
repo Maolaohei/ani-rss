@@ -708,6 +708,11 @@ export let subtitleFetch = (planId) => api.post('api/subtitleFetch', {planId}, {
 export let downloadTools = () => api.post('api/downloadTools')
 
 /**
+ * 已加载的下载器插件（含动态参数定义）
+ */
+export let downloadPlugins = () => api.post('api/downloadPlugins')
+
+/**
  * 已加载的通知插件
  */
 export let notificationPlugins = () => api.post('api/notificationPlugins')
@@ -754,3 +759,10 @@ let postFormData = (url, formData) => {
         }
     }).then(res => res.json())
 }
+
+/**
+ * 获取在线主题列表
+ * @param refresh 是否强制刷新
+ * @returns {Promise<unknown>}
+ */
+export let themes = (refresh = false) => api.get(`api/themes?refresh=${refresh}`)

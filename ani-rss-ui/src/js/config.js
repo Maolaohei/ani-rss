@@ -20,6 +20,7 @@ export let configData = {
     "downloadToolHost": "",
     "downloadToolUsername": "",
     "downloadToolPassword": "",
+    "downloadPluginParams": {},
     "qbUseDownloadPath": false,
     "qbContentLayout": "Original",
     "ratioLimit": -2,
@@ -127,6 +128,14 @@ export let configData = {
     "version": "",
     "bgmImageSize": "medium",
     "customCss": "",
+    "theme": {
+        "name": "默认",
+        "author": "",
+        "description": "",
+        "url": "",
+        "tags": [],
+        "t": 0
+    },
     "customJs": "",
     "customEpisode": false,
     "customEpisodeStr": "",
