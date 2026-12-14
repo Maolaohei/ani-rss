@@ -2,12 +2,7 @@
   <div class="torrents-page app-page-layout">
     <PageHeaderView title="任务" :subtitle="subtitle"/>
     <div class="torrents-body app-page-content">
-      <el-tabs v-model="viewTab" class="center-tabs">
-        <el-tab-pane label="下载器任务" name="downloader"/>
-        <el-tab-pane label="追番流水线" name="pipeline"/>
-      </el-tabs>
-
-      <div v-if="viewTab === 'downloader'" class="torrents-container">
+      <div class="torrents-container">
         <div class="torrents-toolbar">
           <el-tabs v-model="activeTab" class="torrents-tabs">
             <el-tab-pane name="downloading">
@@ -89,66 +84,25 @@
           </el-card>
         </el-scrollbar>
       </div>
-
-      <TaskManagerView v-else class="pipeline-panel"/>
     </div>
   </div>
 </template>
 
 <script setup>
-import {computed, onActivated, onDeactivated, onUnmounted, ref, watch} from "vue";
-import {useRoute} from "vue-router";
-import {useLocalStorage} from "@vueuse/core";
+import {computed, onActivated, onDeactivated, onUnmounted, ref} from "vue";
 import * as http from "@/js/http.js";
 import {ArrowDown, Check, Sort, SortDown, SortUp} from "@element-plus/icons-vue";
 import {formatSize} from "@/js/format.js";
 import PageHeaderView from "@/view/custom/PageHeaderView.vue";
-import TaskManagerView from "@/view/home/TaskManagerView.vue";
 
 /**
- * 任务中心：单页双 Tab 统一观测入口。
- * - 下载器任务：外部下载器（qB/T/Aria2）任务列表
- * - 追番流水线：RSS 调度/离线等待/失败队列/残留运维（原任务管理器弹窗）
- * 默认 Tab：OpenList 用户落「追番流水线」，其他落「下载器任务」；手动切换记忆（浏览器维度）。
+ * 任务页：外部下载器（qB/T/Aria2）任务列表。
+ * 追番流水线已移至工具页。
  */
-const route = useRoute()
-
-const TAB_STORE_KEY = 'task-center-tab'
-const queryTab = route.query.tab === 'pipeline' || route.query.tab === 'downloader' ? route.query.tab : null
-// 用 useLocalStorage 而不是裸 localStorage：隐私模式/禁用存储时 getItem 会抛 SecurityError，
-// 而这段代码在 setup 顶层执行，一抛就是整页空白。useLocalStorage 内部已做降级。
-const rememberedTab = useLocalStorage(TAB_STORE_KEY, '')
-const viewTab = ref(queryTab || rememberedTab.value || 'downloader')
-
-const subtitle = computed(() => viewTab.value === 'pipeline'
-    ? '追番流水线 · RSS 调度 / 离线等待 / 失败队列 / 残留运维'
-    : `下载器任务 共 ${torrentsInfos.value.length} 个`)
+const subtitle = computed(() => `下载器任务 共 ${torrentsInfos.value.length} 个`)
 
 /** 组件是否已销毁：异步回调返回时用它跳过对已卸载组件的赋值（赋值会间接触发轮询开关） */
 let destroyed = false
-
-// 无显式跳转、无历史记忆时，OpenList 用户默认看流水线
-http.config().then(res => {
-  if (destroyed) {
-    return
-  }
-  if (!queryTab && !rememberedTab.value && res?.data?.downloadToolType === 'OpenList') {
-    viewTab.value = 'pipeline'
-  }
-}).catch(() => {
-})
-
-watch(viewTab, value => {
-  rememberedTab.value = value
-  value === 'downloader' ? resumePolling() : pausePolling()
-})
-
-// 支持外部带 ?tab= 跳转（订阅页「任务」按钮）
-watch(() => route.query.tab, tab => {
-  if (tab === 'pipeline' || tab === 'downloader') {
-    viewTab.value = tab
-  }
-})
 
 const activeTab = ref('downloading')
 // 记录排序方式
@@ -298,10 +252,8 @@ const pausePolling = () => {
 }
 
 onActivated(() => {
-  // 页面被 keep-alive 激活：仅在下载器任务 Tab 恢复轮询（流水线 Tab 自管生命周期）
-  if (viewTab.value === 'downloader') {
-    resumePolling()
-  }
+  // 页面被 keep-alive 激活：恢复下载器任务轮询
+  resumePolling()
 })
 onDeactivated(pausePolling)
 onUnmounted(() => {
@@ -323,30 +275,6 @@ onUnmounted(() => {
   .torrents-body {
     margin: 0 12px;
   }
-}
-
-.center-tabs {
-  flex-shrink: 0;
-  margin-bottom: 8px;
-}
-
-.center-tabs :deep(.el-tabs__header) {
-  margin: 0;
-}
-
-.center-tabs :deep(.el-tabs__nav-wrap:after) {
-  height: 1px;
-}
-
-.center-tabs :deep(.el-tabs__item) {
-  height: 40px;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.pipeline-panel {
-  flex: 1;
-  min-height: 0;
 }
 
 .torrents-container {

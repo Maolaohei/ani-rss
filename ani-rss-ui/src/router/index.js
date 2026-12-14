@@ -50,7 +50,7 @@ const routes = [
     },
     {
         path: '/subtitle-match',
-        component: () => import('@/view/home/SubtitleMatchView.vue')
+        redirect: {path: '/tools', query: {tab: 'subtitle-match'}}
     }
 ]
 

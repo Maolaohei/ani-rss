@@ -1,11 +1,17 @@
 <template>
   <div class="tools-page">
     <el-tabs v-model="tab" class="tools-tabs">
+      <el-tab-pane label="追番流水线" name="pipeline">
+        <TaskManagerView v-if="mounted.pipeline" class="pipeline-panel"/>
+      </el-tab-pane>
       <el-tab-pane label="系统自检" name="doctor">
         <DoctorView v-if="mounted.doctor"/>
       </el-tab-pane>
       <el-tab-pane label="手动补种" name="search">
         <ManualSearchView v-if="mounted.search"/>
+      </el-tab-pane>
+      <el-tab-pane label="字幕匹配" name="subtitle-match">
+        <SubtitleMatchView v-if="mounted['subtitle-match']"/>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -14,16 +20,18 @@
 <script setup>
 import {onMounted, reactive, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
+import TaskManagerView from '@/view/home/TaskManagerView.vue'
 import DoctorView from '@/view/home/DoctorView.vue'
 import ManualSearchView from '@/view/home/ManualSearchView.vue'
+import SubtitleMatchView from '@/view/home/SubtitleMatchView.vue'
 
 const route = useRoute()
-const VALID = ['doctor', 'search']
+const VALID = ['pipeline', 'doctor', 'search', 'subtitle-match']
 
-const tab = ref(VALID.includes(route.query.tab) ? route.query.tab : 'doctor')
+const tab = ref(VALID.includes(route.query.tab) ? route.query.tab : 'pipeline')
 
 // 懒挂载：切到哪个 Tab 才渲染哪个，避免一次性触发自检 + 全量订阅拉取
-const mounted = reactive({doctor: false, search: false})
+const mounted = reactive({pipeline: false, doctor: false, search: false, 'subtitle-match': false})
 
 const ensureMounted = name => {
   if (VALID.includes(name)) {
@@ -72,6 +80,13 @@ onMounted(() => ensureMounted(tab.value))
 
 .tools-tabs :deep(.el-tab-pane) {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pipeline-panel {
+  flex: 1;
+  min-height: 0;
 }
 
 @media (max-width: 800px) {

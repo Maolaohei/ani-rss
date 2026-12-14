@@ -256,7 +256,7 @@ const getList = () => {
       })
 }
 
-/** 任务中心跳转定位（?focusAni=）：清筛选→滚动→短暂高亮 */
+/** 追番流水线跳转定位（?focusAni=）：清筛选→滚动→短暂高亮 */
 const highlightId = ref(null)
 let highlightTimer = null
 
@@ -284,7 +284,7 @@ const focusAni = aniId => {
 /** 定位重试定时器：卸载时统一清理，避免在已销毁的组件上继续重试 */
 const retryTimers = new Set()
 
-/** 跨页定位（任务中心 → 订阅列表）：首次进入时列表可能尚未加载完，做有限重试 */
+/** 跨页定位（追番流水线 → 订阅列表）：首次进入时列表可能尚未加载完，做有限重试 */
 const focusAniWithRetry = (aniId, attempts = 0) => {
   if (!aniId || attempts > 4) {
     return
@@ -434,7 +434,7 @@ defineExpose({
 /*
  * 屏外卡片跳过渲染/绘制：200+ 订阅全量挂载时滚动卡顿的主要来源。
  * contain-intrinsic-size 提供估算高度（元素渲染过一次后浏览器会记住真实尺寸），
- * 滚动条高度稳定，任务中心跳转的 scrollIntoView 锚点定位不受影响；
+ * 滚动条高度稳定，追番流水线跳转的 scrollIntoView 锚点定位不受影响；
  * 旧浏览器不支持该属性时自动降级为全量渲染。
  */
 .cover-grid-container > * {

@@ -69,7 +69,7 @@
               </el-button>
             </template>
           </PopconfirmView>
-          <el-button aria-label="任务中心" title="任务中心" @click="goTaskCenter" class="auto-button" icon="List">
+          <el-button aria-label="追番流水线" title="追番流水线" @click="goTaskCenter" class="auto-button" icon="List">
             任务
           </el-button>
           <el-button aria-label="管理" @click="manageRef?.show" class="auto-button" icon="Fold">
@@ -108,9 +108,9 @@ const collectionRef = ref()
 const manageRef = ref()
 const router = useRouter()
 
-/** 任务中心：跳转并直接落到「追番流水线」Tab */
+/** 工具页：跳转并直接落到「追番流水线」Tab */
 const goTaskCenter = () => {
-  router.push({path: '/downloads', query: {tab: 'pipeline'}})
+  router.push({path: '/tools', query: {tab: 'pipeline'}})
 }
 const title = ref('')
 const releaseDate = ref('')

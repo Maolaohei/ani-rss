@@ -170,7 +170,7 @@ import JobStatusPanel from "./task-manager/JobStatusPanel.vue";
 import {useRssJobActions} from "./task-manager/useRssJobActions.js";
 
 /**
- * 任务管理器面板（原独立弹窗，现为任务中心「追番流水线」Tab 的内容）。
+ * 任务管理器面板（原独立弹窗，现为工具「追番流水线」Tab 的内容）。
  * 生命周期随挂载启停：挂载即轮询，卸载即停止，无需外部开关。
  */
 const router = useRouter()
