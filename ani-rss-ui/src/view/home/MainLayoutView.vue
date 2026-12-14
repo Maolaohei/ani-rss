@@ -34,12 +34,6 @@
           </el-icon>
           <span>媒体库</span>
         </el-menu-item>
-        <el-menu-item index="/history">
-          <el-icon>
-            <Clock/>
-          </el-icon>
-          <span>历史</span>
-        </el-menu-item>
         <el-menu-item index="/tools">
           <el-icon>
             <Tools/>
@@ -88,7 +82,7 @@
 import {onMounted, ref} from "vue";
 import {useLocalStorage} from "@vueuse/core";
 import {RouterView, useRoute, useRouter} from "vue-router";
-import {Clock, Collection, Download, House, Setting, Tickets, Tools, VideoCamera} from "@element-plus/icons-vue";
+import {Collection, Download, House, Setting, Tickets, Tools, VideoCamera} from "@element-plus/icons-vue";
 import {initLayout} from "@/js/global.js";
 import * as http from "@/js/http.js";
 

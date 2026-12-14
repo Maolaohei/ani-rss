@@ -2,7 +2,13 @@
   <div class="torrents-page app-page-layout">
     <PageHeaderView title="任务" :subtitle="subtitle"/>
     <div class="torrents-body app-page-content">
-      <div class="torrents-container">
+      <el-tabs v-model="viewTab" class="center-tabs">
+        <el-tab-pane label="历史任务" name="history"/>
+        <el-tab-pane label="当前下载任务" name="downloader"/>
+      </el-tabs>
+
+      <HistoryView v-if="viewTab === 'history'" class="history-panel"/>
+      <div v-else class="torrents-container">
         <div class="torrents-toolbar">
           <el-tabs v-model="activeTab" class="torrents-tabs">
             <el-tab-pane name="downloading">
@@ -89,17 +95,40 @@
 </template>
 
 <script setup>
-import {computed, onActivated, onDeactivated, onUnmounted, ref} from "vue";
+import {computed, onActivated, onDeactivated, onUnmounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
+import {useLocalStorage} from "@vueuse/core";
 import * as http from "@/js/http.js";
 import {ArrowDown, Check, Sort, SortDown, SortUp} from "@element-plus/icons-vue";
 import {formatSize} from "@/js/format.js";
 import PageHeaderView from "@/view/custom/PageHeaderView.vue";
+import HistoryView from "@/view/home/HistoryView.vue";
 
 /**
- * 任务页：外部下载器（qB/T/Aria2）任务列表。
+ * 任务页：历史任务（原「历史」一级菜单）与当前下载任务两个 Tab。
  * 追番流水线已移至工具页。
  */
-const subtitle = computed(() => `下载器任务 共 ${torrentsInfos.value.length} 个`)
+const route = useRoute()
+const TAB_STORE_KEY = 'task-center-tab'
+const VALID_TABS = ['history', 'downloader']
+const queryTab = VALID_TABS.includes(route.query.tab) ? route.query.tab : null
+const rememberedTab = useLocalStorage(TAB_STORE_KEY, '')
+const viewTab = ref(queryTab || (VALID_TABS.includes(rememberedTab.value) ? rememberedTab.value : 'history'))
+
+const subtitle = computed(() => viewTab.value === 'history'
+    ? '历史任务 · 下载历史统计与记录'
+    : `当前下载任务 共 ${torrentsInfos.value.length} 个`)
+
+watch(viewTab, value => {
+  rememberedTab.value = value
+  value === 'downloader' ? resumePolling() : pausePolling()
+})
+
+watch(() => route.query.tab, tab => {
+  if (VALID_TABS.includes(tab)) {
+    viewTab.value = tab
+  }
+})
 
 /** 组件是否已销毁：异步回调返回时用它跳过对已卸载组件的赋值（赋值会间接触发轮询开关） */
 let destroyed = false
@@ -252,8 +281,10 @@ const pausePolling = () => {
 }
 
 onActivated(() => {
-  // 页面被 keep-alive 激活：恢复下载器任务轮询
-  resumePolling()
+  // 页面被 keep-alive 激活：仅当前下载任务 Tab 恢复轮询
+  if (viewTab.value === 'downloader') {
+    resumePolling()
+  }
 })
 onDeactivated(pausePolling)
 onUnmounted(() => {
@@ -275,6 +306,30 @@ onUnmounted(() => {
   .torrents-body {
     margin: 0 12px;
   }
+}
+
+.center-tabs {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
+.center-tabs :deep(.el-tabs__header) {
+  margin: 0;
+}
+
+.center-tabs :deep(.el-tabs__nav-wrap:after) {
+  height: 1px;
+}
+
+.center-tabs :deep(.el-tabs__item) {
+  height: 40px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.history-panel {
+  flex: 1;
+  min-height: 0;
 }
 
 .torrents-container {

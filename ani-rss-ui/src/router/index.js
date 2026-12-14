@@ -33,10 +33,10 @@ const routes = [
     },
     {
         path: '/history',
-        component: () => import('@/view/home/HistoryView.vue')
+        redirect: {path: '/downloads', query: {tab: 'history'}}
     },
     {
-        // 工具页：自检 / 日历 / 手动补种，用 ?tab= 深链
+        // 工具页：追番流水线 / 系统自检 / 手动补种 / 字幕匹配，用 ?tab= 深链
         path: '/tools',
         component: () => import('@/view/home/ToolsView.vue')
     },
