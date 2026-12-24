@@ -23,6 +23,16 @@
 
 ---
 
+## 4.1.5 增量（2026-12）
+
+### 修复：新版插件二进制兼容
+
+- 补齐 `ani.rss.handle.JsonFile`、`JsonReader`、`JsonWriter`：修复 OpenList 下载器插件 `1.0.4` 启动时因缺少 `JsonFile` 导致的注册失败；写入复用原子落盘，空文件安全回退；
+- `DownloadService` 新增 `getDownloadPath(Ani, String downloadPathTemplate)` 重载：修复文件移动、硬链接入库、OpenList 上传插件在 `DOWNLOAD_END` 通知时因缺少方法签名导致的 `NoSuchMethodError`；模板只作用于订阅副本，不修改原订阅；
+- 新增 JSON 原子写入/并发/门面与下载路径模板的回归测试，版本号升至 `4.1.5`。
+
+---
+
 ## 4.1.4 增量（2026-12）
 
 ### 新：跟进上游 v4.1.4 精选能力

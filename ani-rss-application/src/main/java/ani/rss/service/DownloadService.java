@@ -1745,6 +1745,23 @@ public class DownloadService implements OpenListDownloadPathResolver, RssDownloa
         return getDownloadPath(ani, ConfigUtil.CONFIG);
     }
 
+    /**
+     * 使用指定模板解析下载位置（兼容新版插件调用）。
+     * <p>
+     * 模板仅对本次解析生效：在订阅副本上作为自定义路径套用，保留季、年份、标题等占位符渲染规则，
+     * 不修改原订阅。插件可据此解析文件移动、硬链接与上传的目标目录。
+     *
+     * @param ani                  订阅
+     * @param downloadPathTemplate 下载位置模板
+     * @return 解析后的绝对路径
+     */
+    public String getDownloadPath(Ani ani, String downloadPathTemplate) {
+        Ani copy = ObjectUtil.clone(ani);
+        copy.setCustomDownloadPath(true)
+                .setDownloadPath(downloadPathTemplate);
+        return getDownloadPath(copy, ConfigUtil.CONFIG);
+    }
+
     @Override
     public String resolve(Ani ani) {
         return getDownloadPath(ani);

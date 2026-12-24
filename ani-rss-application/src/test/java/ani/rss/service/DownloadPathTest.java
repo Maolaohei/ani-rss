@@ -93,4 +93,45 @@ class DownloadPathTest {
         String path = downloadService.getDownloadPath(ani, ConfigUtil.CONFIG);
         assertTrue(path.contains("自定义路径"), "自定义路径应优先: " + path);
     }
+
+    @Test
+    void string_template_overrides_global_and_custom_paths_without_mutation() {
+        ConfigUtil.CONFIG.setDownloadPathTemplate("/downloads/默认/${title}");
+        Ani ani = ani(false, null);
+        ani.setCustomDownloadPath(true)
+                .setDownloadPath("/downloads/旧自定义/${title}");
+
+        String path = downloadService.getDownloadPath(
+                ani, "/plugins/target/${letter}/${title}/Season ${seasonFormat}/${tmdbid}");
+
+        assertTrue(path.endsWith("/plugins/target/N/你的名字/Season 02/378064"), path);
+        assertEquals("/downloads/旧自定义/${title}", ani.getDownloadPath());
+        assertTrue(ani.getCustomDownloadPath());
+        assertEquals("测试字幕组", ani.getSubgroup());
+    }
+
+    @Test
+    void string_template_wins_over_ova_path_template() {
+        ConfigUtil.CONFIG.setDownloadPathTemplate("/downloads/番剧/${title}");
+        ConfigUtil.CONFIG.setOvaDownloadPathTemplate("/downloads/剧场版/${title}");
+        Ani ani = ani(true, "movie");
+
+        String path = downloadService.getDownloadPath(ani, "/plugins/hardlink/${letter}/${title}");
+
+        assertTrue(path.endsWith("/plugins/hardlink/N/你的名字"), path);
+        assertFalse(path.contains("剧场版"), path);
+        assertTrue(downloadService.getDownloadPath(ani, ConfigUtil.CONFIG).contains("/downloads/剧场版/你的名字"));
+    }
+
+    @Test
+    void blank_string_template_falls_back_to_config_path() {
+        ConfigUtil.CONFIG.setDownloadPathTemplate("/downloads/默认/${title}");
+        Ani ani = ani(false, null);
+        ani.setCustomDownloadPath(true)
+                .setDownloadPath("/downloads/旧自定义/${title}");
+
+        String path = downloadService.getDownloadPath(ani, "  ");
+
+        assertTrue(path.endsWith("/downloads/默认/你的名字"), path);
+    }
 }
