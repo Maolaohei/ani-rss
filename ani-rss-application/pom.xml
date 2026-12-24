@@ -18,13 +18,25 @@
     </properties>
 
     <repositories>
+        <!--
+            ebml-reader 1.0.1：上游原始 mvn-repo 仓库已下线（raw 地址 404），
+            改为随源码仓库分发原始 POM/JAR，保证本地与 CI 可离线解析同一份字节。
+        -->
+        <repository>
+            <id>vendored-maven</id>
+            <name>Vendored Maven artifacts</name>
+            <url>file://${project.basedir}/../third_party/mvn-repo</url>
+            <releases>
+                <enabled>true</enabled>
+                <checksumPolicy>fail</checksumPolicy>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
         <repository>
             <id>central</id>
             <url>https://repo.maven.apache.org/maven2</url>
-        </repository>
-        <repository>
-            <id>ebml-reader</id>
-            <url>https://raw.github.com/wushuo894/EBMLReader/mvn-repo</url>
         </repository>
         <repository>
             <id>tmdb-api</id>

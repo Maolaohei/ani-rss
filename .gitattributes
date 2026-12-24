@@ -1,0 +1,2 @@
+# 随仓库分发的 Maven 制品保持原始字节（POM 的 SHA-1 已记录，禁止换行转换）
+third_party/mvn-repo/** -text

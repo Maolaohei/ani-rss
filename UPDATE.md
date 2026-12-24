@@ -34,6 +34,8 @@
 - 开启服务端 gzip 压缩；重启改为实例 ID 探针等待并自动刷新页面；
 - 更新默认主题源、插件源地址，修复空插件缓存不回源；文件名按 UTF-8 字节安全截断；
 - 依赖升级：Spring Boot 4.2.1、Spring AI 2.1.1、springdoc 3.3.0，清理 actuator / terser / jtokkit 依赖；
+- 前端固定 Vite 8.4.5，兼容 pnpm 12 的供应链发布时间策略；
+- `ebml-reader:1.0.1` 改为随仓库 `third_party/mvn-repo` 分发原始 POM / JAR（附 SHA-1），原第三方源码仓库下线后本地与 CI 仍可解析；
 - 版本号升至 `4.0.6`。
 
 ---
