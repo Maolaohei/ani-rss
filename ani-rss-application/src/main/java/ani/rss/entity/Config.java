@@ -1,5 +1,6 @@
 package ani.rss.entity;
 
+import ani.rss.entity.plugin.CustomPluginSource;
 import ani.rss.enums.BgmTokenTypeEnum;
 import ani.rss.enums.OffsetTypeEnum;
 import ani.rss.enums.SortTypeEnum;
@@ -761,10 +762,17 @@ public class Config implements Serializable {
     private Boolean bangumiIniEnabled;
 
     /**
-     * 最大文件名长度 不包含后缀 如: .mkv .mp4
+     * 旧版按字符数限制文件名长度，仅用于读取/迁移旧配置。
      */
-    @Schema(description = "最大文件名长度(不含后缀)")
+    @Deprecated
+    @Schema(description = "已废弃：旧版最大文件名字符数（迁移后清空）", hidden = true)
     private Integer maxFileNameLength;
+
+    /**
+     * 主文件名的 UTF-8 字节上限，不包含扩展名，0 表示不限。
+     */
+    @Schema(description = "最大文件名长度（UTF-8 字节数，不含扩展名，0 不限）")
+    private Integer maxFileNameBytes;
 
     /**
      * 限制尝试次数
@@ -1067,4 +1075,10 @@ public class Config implements Serializable {
      */
     @Schema(description = "115 离线配额告警(%)")
     private Integer offline115QuotaWarnPercent;
+
+    /**
+     * 第三方插件源列表（由插件源专用接口保存）
+     */
+    @Schema(description = "第三方插件源列表")
+    private List<CustomPluginSource> customPluginSources;
 }

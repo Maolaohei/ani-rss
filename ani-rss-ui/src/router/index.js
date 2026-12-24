@@ -51,6 +51,10 @@ const routes = [
     {
         path: '/subtitle-match',
         redirect: {path: '/tools', query: {tab: 'subtitle-match'}}
+    },
+    {
+        path: '/play/:id',
+        component: () => import('@/view/play/PlayDetailView.vue')
     }
 ]
 

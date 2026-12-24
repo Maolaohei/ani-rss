@@ -155,6 +155,7 @@ import 'markdown-it-github-alerts/styles/github-base.css'
 
 import {authorization, copyText} from "@/js/global.js";
 import * as http from "@/js/http.js";
+import {restartService, runAndWaitForRestart} from "@/js/restart.js";
 
 const props = defineProps(['config', 'active'])
 
@@ -194,54 +195,41 @@ const actionLoading = ref(false)
  * 此前无论成败都先弹 success，之后再执行，属于"成功→失败反转"。
  * 这里先校验返回码，只有真正受理才提示并等待重连。
  */
-const stop = (status) => {
+const stop = async (status) => {
   actionLoading.value = true
-  http.stop(status)
-      .then(res => {
-        if (res.code !== 200) {
-          ElMessage.error(res.message || '操作失败')
-          return
-        }
-        ElMessage.success(res.message || '已受理，服务正在重启')
-        setTimeout(() => {
-          authorization.value = ''
-          location.reload()
-        }, 5000)
+  try {
+    // 重启走统一等待与刷新流程；关闭服务仅提示，不等待重连
+    if (status === 0) {
+      await restartService({
+        text: '正在重启 ANI-RSS，等待服务恢复…'
       })
-      .catch(e => {
-        ElMessage.error(e?.message || '操作失败')
-      })
-      .finally(() => {
-        actionLoading.value = false
-      })
+      return
+    }
+    const res = await http.stop(status)
+    if (res.code !== 200) {
+      ElMessage.error(res.message || '操作失败')
+      return
+    }
+    ElMessage.success(res.message || '已受理，服务正在停止')
+  } catch (e) {
+    ElMessage.error(e?.message || '操作失败')
+  } finally {
+    actionLoading.value = false
+  }
 }
 
 const update = async () => {
-  let sleep = ms => {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
-
   actionLoading.value = true
-  http.update()
-      .then(async res => {
-        ElMessage.success(res.message)
-        for (let i = 0; i < 24; i++) {
-          await sleep(5000)
-          try {
-            let pingRes = await http.ping()
-            if (pingRes.code === 200) {
-              authorization.value = ''
-              location.reload()
-              return
-            }
-          } catch (e) {
-          }
-        }
-        ElMessage.error("重启时遇到错误")
-      })
-      .finally(() => {
-        actionLoading.value = false
-      })
+  try {
+    await runAndWaitForRestart(() => http.update(), {
+      text: '更新完成，正在等待 ANI-RSS 重启恢复…',
+      shouldWait: (res) => res?.code === 200 && !res?.message?.startsWith('更新失败')
+    })
+  } catch (e) {
+    ElMessage.error(e?.message || '更新失败')
+  } finally {
+    actionLoading.value = false
+  }
 }
 
 const about = ref({

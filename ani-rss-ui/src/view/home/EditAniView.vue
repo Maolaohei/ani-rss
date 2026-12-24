@@ -37,6 +37,9 @@ import {ElMessage, ElMessageBox} from "element-plus";
 import AniView from "./AniView.vue";
 import {aniData} from "@/js/ani.js";
 import * as http from '@/js/http.js'
+import {notifyRssRefreshStarted} from '@/js/rss-status.js'
+
+const emit = defineEmits(['load'])
 
 
 const dialogVisible = ref(false)
@@ -97,12 +100,16 @@ const editAni = () => {
         // 保存成功：清掉未保存标记，避免关闭时再次确认
         aniDirty.value = false
         window.$reLoadList?.()
+        emit('load')
         dialogVisible.value = false
         // 主RSS变化(如备用互换)时自动触发一次刷新, 拉取新主源集数
         let url = ani.value.url
         if (url && url !== originalUrl.value && ani.value.enable) {
           http.refreshAni(ani.value)
-              .then(r => ElMessage.info(r.message || '已自动刷新新主RSS'))
+              .then(r => {
+                notifyRssRefreshStarted()
+                ElMessage.info(r.message || '已自动刷新新主RSS')
+              })
               .catch(() => {
               })
         }

@@ -10,7 +10,7 @@ import ani.rss.config.CronConfig;
 import ani.rss.download.BaseDownload;
 import ani.rss.entity.Config;
 import ani.rss.entity.Global;
-import ani.rss.entity.PluginInfo;
+import ani.rss.entity.plugin.PluginInfo;
 import ani.rss.entity.ProxyTest;
 import ani.rss.entity.Theme;
 import ani.rss.entity.Themes;
@@ -27,6 +27,7 @@ import ani.rss.util.basic.HttpReq;
 import ani.rss.util.other.AfdianUtil;
 import ani.rss.util.other.AniUtil;
 import ani.rss.util.other.ConfigUtil;
+import ani.rss.util.other.PasskeyUtil;
 import ani.rss.util.other.MagnetTorrentUtil;
 import ani.rss.util.other.TorrentUtil;
 import cn.hutool.core.codec.Base64;
@@ -62,6 +63,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -501,15 +503,21 @@ public class ConfigController extends BaseController {
         // 重新加载设置
         ConfigUtil.load();
         AniUtil.load();
+        PasskeyUtil.load();
         taskService.restart();
 
         return Result.success(hasPlugins ? "导入成功，包含插件文件，请重启后生效" : "导入成功");
     }
 
+    /**
+     * 当前 JVM 进程实例标识（用于前端重启等待时准确区分新旧进程）
+     */
+    private static final String INSTANCE_ID = UUID.randomUUID().toString();
+
     @Operation(summary = "存活测试")
     @RequestMapping("/ping")
-    public Result<Void> ping() {
-        return Result.success();
+    public Result<String> ping() {
+        return Result.success(INSTANCE_ID);
     }
 
     /**
@@ -537,6 +545,7 @@ public class ConfigController extends BaseController {
                 // 与 ConfigUtil.backup 的备份清单保持一致
                 boolean allowed = normalized.equals("config.v2.json")
                         || normalized.equals("ani.v2.json")
+                        || normalized.equals(PasskeyUtil.FILE_NAME)
                         || normalized.equals("database.db")
                         || normalized.startsWith("torrents/")
                         || normalized.startsWith("files/")

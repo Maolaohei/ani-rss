@@ -52,6 +52,12 @@
             @click="loadPlugins(true)">
           刷新插件源
         </el-button>
+        <el-button
+            icon="Setting"
+            :disabled="updatingAll"
+            @click="pluginSourceDialogRef?.show()">
+          管理插件源
+        </el-button>
       </div>
     </div>
 
@@ -178,6 +184,9 @@
             <span v-if="typeLabel(item.type)" class="type-badge" :class="`is-${String(item.type).toLowerCase()}`">
               {{ typeLabel(item.type) }}
             </span>
+            <span v-if="item.thirdParty && item.sourceName" class="source-badge" :title="`来自第三方源: ${item.sourceName}`">
+              {{ item.sourceName }}
+            </span>
             <span v-for="tag in displayTags(item)" :key="tag" class="plugin-tag">{{ tag }}</span>
           </div>
           <div class="plugin-actions">
@@ -205,21 +214,27 @@
         </div>
       </article>
     </div>
+
+    <PluginSourceDialogView
+        ref="pluginSourceDialogRef"
+        @saved="loadPlugins(true)"/>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, ref, watch} from "vue";
 import {ElMessage, ElMessageBox} from "element-plus";
-import {Bell, Box, Download, Link, Monitor, Search, Sort, WarningFilled} from "@element-plus/icons-vue";
-import {authorization} from "@/js/global.js";
+import {Bell, Box, Download, Link, Monitor, Search, Sort, VideoPlay, WarningFilled} from "@element-plus/icons-vue";
 import UploadView from "@/view/custom/UploadView.vue";
+import PluginSourceDialogView from "@/view/config/PluginSourceDialogView.vue";
 import * as http from "@/js/http.js";
+import {restartService} from "@/js/restart.js";
 
 const loading = ref(true)
 const updatingAll = ref(false)
 const restarting = ref(false)
 const needRestart = ref(false)
+const pluginSourceDialogRef = ref(null)
 const operatingKey = ref('')
 const PLUGIN_SORT_KEY = 'ani-rss-plugin-sort'
 const keyword = ref('')
@@ -275,7 +290,7 @@ const filteredPlugins = computed(() => {
     if (!q) {
       return true
     }
-    return [item.name, item.description, item.author, item.id, item.filename]
+    return [item.name, item.description, item.author, item.id, item.filename, item.sourceName]
         .filter(Boolean)
         .some(text => String(text).toLowerCase().includes(q))
   })
@@ -353,7 +368,8 @@ const handleUpdateAll = () => {
 const typeLabelMap = {
   download: '下载器',
   webui: 'WebUI',
-  notification: '通知'
+  notification: '通知',
+  player: '播放器'
 }
 
 const typeLabel = type => {
@@ -366,7 +382,8 @@ const typeLabel = type => {
 const typeIconMap = {
   download: Download,
   webui: Monitor,
-  notification: Bell
+  notification: Bell,
+  player: VideoPlay
 }
 
 const typeIcon = type => typeIconMap[String(type || '').toLowerCase()] || Box
@@ -391,6 +408,7 @@ const doInstall = item => {
 }
 
 const handleInstall = item => {
+  const proceed = () => {
   // WebUI 插件互斥提醒：若本地已装其他 WebUI 插件，安装前提示将自动替换旧 WebUI
   if (String(item.type || '').toLowerCase() === 'webui') {
     const otherWebUI = pluginList.value.find(
@@ -410,6 +428,20 @@ const handleInstall = item => {
     }
   }
   doInstall(item)
+  }
+  if (item.thirdParty && !item.installed) {
+    ElMessageBox.confirm(
+        `「${item.name}」来自第三方插件源「${item.sourceName || '第三方源'}」。插件具有与 ANI-RSS 相同的系统权限，请确认信任该来源后再继续安装。`,
+        '安装第三方插件',
+        {
+          confirmButtonText: '确认安装',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+    ).then(proceed).catch(() => {})
+    return
+  }
+  proceed()
 }
 
 const handleDelete = item => {
@@ -448,19 +480,17 @@ const confirmRestart = () => {
         cancelButtonText: '稍后手动重启',
         type: 'warning'
       }
-  ).then(() => {
+  ).then(async () => {
     restarting.value = true
-    return http.stop(0)
-        .then(res => {
-          ElMessage.success(res.message || '正在重启服务...')
-          setTimeout(() => {
-            authorization.value = ''
-            location.reload()
-          }, 5000)
-        })
-        .finally(() => {
-          restarting.value = false
-        })
+    try {
+      await restartService({
+        text: '正在重启 ANI-RSS 以加载插件变更…'
+      })
+    } catch (e) {
+      ElMessage.error(e?.message || '重启失败')
+    } finally {
+      restarting.value = false
+    }
   }).catch(() => {})
 }
 
@@ -712,6 +742,12 @@ onMounted(() => {
   border-color: rgba(16, 185, 129, 0.3);
 }
 
+.plugin-icon-box.is-player {
+  color: #f59e0b;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(245, 158, 11, 0.08));
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
 .plugin-title-stack {
   display: flex;
   flex-direction: column;
@@ -810,6 +846,12 @@ onMounted(() => {
   color: #10b981;
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.28);
+}
+
+.type-badge.is-player {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.28);
 }
 
 .status-badge.is-installed {
@@ -915,5 +957,18 @@ onMounted(() => {
 
 .plugin-empty {
   padding: 24px 0;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 30%, transparent);
 }
 </style>

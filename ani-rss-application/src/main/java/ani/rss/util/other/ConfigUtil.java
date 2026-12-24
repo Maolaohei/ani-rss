@@ -45,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Slf4j
 public class ConfigUtil {
@@ -150,6 +151,7 @@ public class ConfigUtil {
                 .setRss(true)
                 .setRssTimeout(20)
                 .setCustomTags(new ArrayList<>())
+                .setCustomPluginSources(new ArrayList<>())
                 .setDelayedDownload(0)
                 .setNewTorrentWaitHours(2)
                 .setFileExist(false)
@@ -263,7 +265,7 @@ public class ConfigUtil {
                 .setScrape(false)
                 .setFollowDay(14)
                 .setBangumiIniEnabled(false)
-                .setMaxFileNameLength(0)
+                .setMaxFileNameBytes(240)
                 .setLimitLoginAttempts(true)
                 .setReverseProxyTrustIpList(List.of("127.0.0.1"))
                 .setReverseProxyTrustIpListEnabled(false)
@@ -325,11 +327,8 @@ public class ConfigUtil {
             // 首次启动：生成随机登录密码，避免默认弱口令 admin/admin
             String randomPassword = RandomUtil.randomString(16);
             CONFIG.getLogin().setPassword(SecureUtil.sha256(randomPassword));
-            // 原子写：先写临时文件再 move 替换，避免首启写盘途中断电留下截断的配置文件
-            File temp = new File(configFile + ".temp");
-            FileUtil.del(temp);
-            FileUtil.writeUtf8String(GsonStatic.toJson(CONFIG), temp);
-            FileUtils.move(temp.toPath(), configFile.toPath());
+            // 原子写：唯一临时文件 + fsync + 原子替换，避免首启写盘途中断电留下截断的配置文件
+            FileUtils.writeStringAtomically(configFile, GsonStatic.toJson(CONFIG));
             String tip = StrFormatter.format(
                     "首次启动：已生成随机登录密码 [{}]（用户名 {}），请登录后立即修改。",
                     randomPassword, CONFIG.getLogin().getUsername());
@@ -361,7 +360,21 @@ public class ConfigUtil {
                 log.error(moveException.getMessage(), moveException);
             }
         } else {
+            Integer legacyMaxFileNameLength = loaded.getMaxFileNameLength();
+            boolean hasByteLimit = loaded.getMaxFileNameBytes() != null;
             BeanUtil.copyProperties(loaded, CONFIG, copyOptions);
+            if (!hasByteLimit) {
+                // 旧配置只有按字符数限制的 maxFileNameLength：迁移到 UTF-8 字节上限。
+                // 旧值 0 表示不限，升级后采用更安全的 240 字节默认值；旧正值按每个字符最多 3 字节估算并封顶 240。
+                if (legacyMaxFileNameLength != null && legacyMaxFileNameLength > 0) {
+                    long estimated = Math.min(240L, (long) legacyMaxFileNameLength * 3L);
+                    CONFIG.setMaxFileNameBytes((int) Math.max(1L, estimated));
+                } else {
+                    CONFIG.setMaxFileNameBytes(240);
+                }
+            }
+            // 新字段接管后清空旧字段，避免旧字符上限永久覆盖用户在新界面调整的字节上限
+            CONFIG.setMaxFileNameLength(null);
         }
 
         migrateMikanHost(CONFIG);
@@ -440,13 +453,10 @@ public class ConfigUtil {
         DownloadService.invalidateDownloadPathIndex();
         File configFile = getConfigFile();
         log.debug("保存配置 {}", configFile);
-        File temp = new File(configFile + ".temp");
         try {
             ConfigUtil.format(CONFIG);
             String json = GsonStatic.toJson(CONFIG);
-            FileUtil.del(temp);
-            FileUtil.writeUtf8String(json, temp);
-            FileUtils.move(temp.toPath(), configFile.toPath());
+            FileUtils.writeStringAtomically(configFile, json);
             LogUtil.loadLogback();
             log.debug("保存成功 {}", configFile);
             return true;
@@ -454,12 +464,6 @@ public class ConfigUtil {
             log.error("保存失败 {}", configFile);
             log.error(e.getMessage(), e);
             return false;
-        } finally {
-            // 写盘失败残留的半截 temp 必须清理，否则下次 load/sync 可能误读
-            try {
-                FileUtil.del(temp);
-            } catch (Exception ignored) {
-            }
         }
     }
 
@@ -522,7 +526,9 @@ public class ConfigUtil {
 
         CopyOptions copyOptions = CopyOptions
                 .create()
-                .setIgnoreNullValue(true);
+                .setIgnoreNullValue(true)
+                // 第三方插件源仅由插件源专用接口保存，避免旧设置页回写覆盖
+                .setIgnoreProperties("customPluginSources");
         BeanUtil.copyProperties(newConfig, merged, copyOptions);
 
         // 用户名/密码留空视为未修改
@@ -569,6 +575,17 @@ public class ConfigUtil {
         if (!syncChecked()) {
             log.error("爱发电激活信息保存失败, 本次修改可能未持久化, 请检查磁盘空间与写入权限");
         }
+    }
+
+    /**
+     * 在统一类锁保护下基于最新快照修改配置并原子落盘（copy-on-write）。
+     */
+    public static synchronized boolean update(Consumer<Config> mutator) {
+        Config merged = GsonStatic.fromJson(GsonStatic.toJson(CONFIG), Config.class);
+        mutator.accept(merged);
+        format(merged);
+        CONFIG = merged;
+        return syncChecked();
     }
 
     /**
@@ -654,7 +671,7 @@ public class ConfigUtil {
         // 因此本方法不再整体 synchronized，只在锁内做清单快照。
         final List<String> names = List.of(
                 "files", "torrents", "plugins", "database.db",
-                AniUtil.FILE_NAME, ConfigUtil.FILE_NAME
+                AniUtil.FILE_NAME, ConfigUtil.FILE_NAME, PasskeyUtil.FILE_NAME
         );
         final File configDir = getConfigDir();
         final List<File> sources;
@@ -806,6 +823,9 @@ public class ConfigUtil {
     public static void format(Config config) {
         formatPath(config);
         formatUrl(config);
+        if (config.getCustomPluginSources() == null) {
+            config.setCustomPluginSources(new ArrayList<>());
+        }
 
         // 老配置里没有 offsetType 字段，缺失时按原有行为（从第 1 集开始编号）补默认值
         if (config.getOffsetType() == null) {

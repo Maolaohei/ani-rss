@@ -8,15 +8,28 @@ import cn.hutool.core.util.StrUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Slf4j
 public class FileUtils {
+    /**
+     * 同一路径的落盘串行化，避免多个线程同时替换同一文件时互相覆盖临时文件或旧快照
+     */
+    private static final ConcurrentHashMap<Path, ReentrantLock> FILE_LOCKS = new ConcurrentHashMap<>();
+
     /**
      * 视频格式
      */
@@ -240,6 +253,49 @@ public class FileUtils {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * 线程安全的 UTF-8 原子落盘：按路径加锁 + 同目录唯一临时文件 + fsync + 原子替换。
+     * <p>
+     * 只写入完整的临时文件，落盘成功后才替换目标；失败时清理临时文件，不留下半截 JSON。
+     */
+    public static void writeStringAtomically(File file, String content) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(content, "content");
+        Path target = file.toPath().toAbsolutePath().normalize();
+        ReentrantLock lock = FILE_LOCKS.computeIfAbsent(target, k -> new ReentrantLock());
+        lock.lock();
+        Path temp = null;
+        try {
+            Path parent = target.getParent();
+            if (Objects.nonNull(parent)) {
+                Files.createDirectories(parent);
+            }
+            temp = Files.createTempFile(parent, target.getFileName() + ".", ".tmp");
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                // 元数据与内容都刷盘后再原子替换，降低掉电/崩溃后读到空文件的概率
+                channel.force(true);
+            }
+            move(temp, target);
+            temp = null;
+        } catch (IOException e) {
+            throw new UncheckedIOException("写入文件失败: " + target, e);
+        } finally {
+            if (Objects.nonNull(temp)) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException e) {
+                    log.warn("清理临时文件失败: {}", temp, e);
+                }
+            }
+            lock.unlock();
         }
     }
 

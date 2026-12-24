@@ -23,6 +23,7 @@ import ani.rss.service.DownloadService;
 import ani.rss.task.RssTask;
 import ani.rss.util.other.*;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.comparator.PinyinComparator;
 import cn.hutool.core.date.DatePattern;
@@ -223,13 +224,23 @@ public class AniController extends BaseController {
         if (first.isEmpty()) {
             return Result.error("修改失败");
         }
+        Ani target = first.get();
+        Ani oldAni = ObjectUtil.clone(target);
+        File torrentDir = TorrentUtil.getTorrentDir(target);
+
+        // 部分字段更新：请求中为 null 的字段保留原值，避免只提交变更项时把其它设置清空
+        CopyOptions copyOptions = CopyOptions.create()
+                .setIgnoreNullValue(true)
+                .setIgnoreProperties("currentEpisodeNumber", "lastDownloadTime");
+        BeanUtil.copyProperties(ani, target, copyOptions);
+
         HttpServletRequest request = Global.REQUEST.get();
         String move = request.getParameter("move");
         if (Boolean.parseBoolean(move)) {
-            Ani get = ObjectUtil.clone(first.get());
+            Ani newAni = ObjectUtil.clone(target);
             ThreadUtil.execute(() -> {
-                String downloadPath = downloadService.getDownloadPath(get);
-                String newDownloadPath = downloadService.getDownloadPath(ani);
+                String downloadPath = downloadService.getDownloadPath(oldAni);
+                String newDownloadPath = downloadService.getDownloadPath(newAni);
                 Boolean login = TorrentUtil.login();
                 List<TorrentsInfo> torrentsInfos = new ArrayList<>();
                 if (login) {
@@ -274,18 +285,13 @@ public class AniController extends BaseController {
                 }
             });
         }
-        File torrentDir = TorrentUtil.getTorrentDir(first.get());
-
-        String[] ignoreProperties = new String[]{"currentEpisodeNumber", "lastDownloadTime"};
-        BeanUtil.copyProperties(ani, first.get(), ignoreProperties);
-
-        File newTorrentDir = TorrentUtil.getTorrentDir(first.get());
+        File newTorrentDir = TorrentUtil.getTorrentDir(target);
         if (!torrentDir.toString().equals(newTorrentDir.toString())) {
             FileUtil.move(torrentDir, newTorrentDir.getParentFile(), true);
         }
         syncAniList();
 
-        log.info("修改订阅 {} {} {}", ani.getTitle(), ani.getUrl(), ani.getId());
+        log.info("修改订阅 {} {} {}", target.getTitle(), target.getUrl(), target.getId());
         return Result.success("修改成功");
     }
 
@@ -882,6 +888,13 @@ public class AniController extends BaseController {
 
         ImportAniDataDTO.Conflict conflict = dto.getConflict();
 
+        CopyOptions fillDefaultOptions = CopyOptions.create()
+                .setIgnoreNullValue(true)
+                .setOverride(false);
+        CopyOptions replaceOptions = CopyOptions.create()
+                .setIgnoreNullValue(true)
+                .setIgnoreProperties("id", "currentEpisodeNumber", "lastDownloadTime");
+
         for (Ani ani : aniList) {
             AniUtil.verify(ani);
 
@@ -892,6 +905,8 @@ public class AniController extends BaseController {
                     .findFirst();
 
             if (first.isEmpty()) {
+                // 导入数据可能来自旧版本或第三方导出，缺失字段用新订阅默认值补齐
+                BeanUtil.copyProperties(AniUtil.createAni(), ani, fillDefaultOptions);
                 String image = ani.getImage();
                 String cover = AniUtil.saveCover(image);
                 ani.setCover(cover)
@@ -911,8 +926,7 @@ public class AniController extends BaseController {
             String cover = AniUtil.saveCover(image);
             ani.setCover(cover);
 
-            String[] ignoreProperties = new String[]{"id", "currentEpisodeNumber", "lastDownloadTime"};
-            BeanUtil.copyProperties(ani, first.get(), ignoreProperties);
+            BeanUtil.copyProperties(ani, first.get(), replaceOptions);
         }
 
         syncAniList();

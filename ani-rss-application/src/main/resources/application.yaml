@@ -22,6 +22,9 @@ server:
   port: 7789
   # 默认仅本机监听，需要局域网/公网访问时设置环境变量 SERVER_ADDRESS=0.0.0.0
   address: ${SERVER_ADDRESS:127.0.0.1}
+  compression:
+    enabled: true
+    min-response-size: 2KB
   tomcat:
     threads:
       # lowmem 档（JAVA_PROFILE=lowmem）由 docker/run.sh 设成 40：小内存机器上
@@ -37,4 +40,4 @@ springdoc:
   default-produces-media-type: application/json
 
 ani-rss:
-  plugins-source: ${PLUGINS_SOURCE:https://ani-rss-plugin-source.wushuo.top/plugins.json}
+  plugins-source: ${PLUGINS_SOURCE:https://ani-rss-plugins-sources.wushuo.top/plugins.json}

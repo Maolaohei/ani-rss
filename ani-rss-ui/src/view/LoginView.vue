@@ -41,6 +41,20 @@
             <el-checkbox v-model:model-value="rememberThePassword.remember">记住密码</el-checkbox>
             <el-button @click="login" :loading="loading" icon="Right">登录</el-button>
           </div>
+          <template v-if="passkeyAvailable">
+            <div class="login-divider">
+              <span>或</span>
+            </div>
+            <el-button
+                class="login-passkey-btn"
+                :loading="passkeyLoading"
+                @click="loginWithPasskey">
+              <el-icon class="el-icon--left">
+                <Key/>
+              </el-icon>
+              使用通行密钥登录
+            </el-button>
+          </template>
         </el-form>
       </div>
     </div>
@@ -67,8 +81,15 @@ import {Key} from "@element-plus/icons-vue";
 import {ElMessage} from "element-plus";
 import {authorization, rememberThePassword} from "@/js/global.js";
 import {LOGIN_RATE_LIMITED_CODE} from "@/js/api.js";
+import {
+  formatPasskeyError,
+  getPasskeyUnsupportedReason,
+  startPasskeyAuthentication
+} from "@/js/passkey.js";
 
 let loading = ref(false)
+let passkeyLoading = ref(false)
+let passkeyAvailable = ref(false)
 
 let user = ref({
   username: '',
@@ -137,8 +158,53 @@ let test = () => {
       })
 }
 
+/**
+ * 查询当前域名是否已绑定 Passkey
+ */
+let checkPasskeyStatus = () => {
+  if (getPasskeyUnsupportedReason()) {
+    passkeyAvailable.value = false
+    return
+  }
+  http.passkeyStatus()
+      .then(res => {
+        passkeyAvailable.value = Boolean(res?.data?.available && res?.data?.hasPasskey)
+      })
+      .catch(() => {
+        passkeyAvailable.value = false
+      })
+}
+
+/**
+ * 使用 Passkey 登录
+ */
+let loginWithPasskey = async () => {
+  if (passkeyLoading.value) {
+    return
+  }
+  passkeyLoading.value = true
+  try {
+    const optRes = await http.passkeyLoginOptions()
+    const {challengeId, publicKey} = optRes.data || {}
+    const assertion = await startPasskeyAuthentication(publicKey)
+    const verifyRes = await http.passkeyLoginVerify({
+      challengeId,
+      ...assertion
+    })
+    authorization.value = verifyRes.data
+  } catch (err) {
+    // 后端错误已由 api.js 统一提示，这里仅兜底浏览器 WebAuthn 异常
+    if (err && err.name && err.name !== 'Error') {
+      ElMessage.error(formatPasskeyError(err))
+    }
+  } finally {
+    passkeyLoading.value = false
+  }
+}
+
 onMounted(() => {
   test()
+  checkPasskeyStatus()
   let {remember, username, password} = rememberThePassword.value;
   if (remember && username && password) {
     user.value.username = username
@@ -177,6 +243,29 @@ el-input {
 .login-error {
   margin: 4px 0 8px;
   width: 240px;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--app-border);
+}
+
+.login-passkey-btn {
+  width: 100%;
+  margin-left: 0;
+  border-radius: 8px;
 }
 
 .footer {

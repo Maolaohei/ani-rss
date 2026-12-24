@@ -1,20 +1,25 @@
 package ani.rss.service;
 
 import ani.rss.commons.GsonStatic;
+import ani.rss.commons.FileUtils;
 import ani.rss.commons.MavenUtils;
 import ani.rss.config.AniRssProperties;
 import ani.rss.download.BaseDownload;
-import ani.rss.entity.PluginInfo;
-import ani.rss.entity.PluginSource;
+import ani.rss.entity.plugin.CustomPluginSource;
+import ani.rss.entity.plugin.PluginInfo;
+import ani.rss.entity.plugin.PluginSource;
+import ani.rss.entity.plugin.PluginSources;
 import ani.rss.entity.UpdateInfo;
 import ani.rss.notification.BaseNotification;
 import ani.rss.util.basic.HttpReq;
 import ani.rss.util.other.ConfigUtil;
+import ani.rss.util.other.PluginSourceUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.comparator.VersionComparator;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IoUtil;
+import cn.hutool.core.io.file.FileNameUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.lang.ClassScanner;
 import cn.hutool.core.util.ReflectUtil;
@@ -48,6 +53,8 @@ public class PluginService {
     public static final String TYPE_DOWNLOAD = "download";
     public static final String TYPE_WEBUI = "webui";
     public static final String TYPE_NOTIFICATION = "notification";
+    public static final String TYPE_PLAYER = "player";
+    private static final String CACHE_FILE_NAME = "plugins.json";
     private static final String DELETE_QUEUE = ".delete-queue";
 
     /**
@@ -116,9 +123,12 @@ public class PluginService {
     }
 
     /**
-     * 插件 JAR 扫描结果（单次打开 ZipFile 同时提取 plugin.json 与 WebUI 资源标记）
+     * 插件 JAR 扫描结果（单次打开 ZipFile 同时提取 plugin.json 与静态资源标记）
      */
-    private record LoadedPluginJar(File jarFile, PluginInfo info, boolean hasWebUI) {
+    private record LoadedPluginJar(File jarFile, PluginInfo info, boolean hasWebUI, boolean hasPlayer) {
+        boolean isStaticResourcePlugin() {
+            return hasWebUI || hasPlayer;
+        }
     }
 
     /**
@@ -148,6 +158,36 @@ public class PluginService {
     }
 
     /**
+     * 扫描 plugins 目录下兼容当前版本的播放器插件
+     *
+     * @return Spring MVC 可直接挂载的 jar:file:.../META-INF/resources/player/ 资源路径列表
+     */
+    public static List<String> listPlayerResourceLocations() {
+        List<String> locations = new ArrayList<>();
+        for (LoadedPluginJar plugin : listCompatiblePluginJars(false)) {
+            if (!plugin.hasPlayer()) {
+                continue;
+            }
+            locations.add("jar:" + plugin.jarFile().toURI() + "!/META-INF/resources/player/");
+            log.info("加载播放器插件 {} ({})", displayName(plugin), plugin.jarFile().getName());
+        }
+        return locations;
+    }
+
+    /**
+     * 当前是否已加载兼容的播放器插件（由启动期静态资源注册结果决定）
+     */
+    private static volatile boolean PLAYER_PLUGIN_LOADED = false;
+
+    public static void markPlayerPluginLoaded(boolean loaded) {
+        PLAYER_PLUGIN_LOADED = loaded;
+    }
+
+    public static boolean hasPlayerPlugin() {
+        return PLAYER_PLUGIN_LOADED;
+    }
+
+    /**
      * 装载 plugins 目录下所有兼容当前版本的扩展插件 JAR（下载器与通知渠道）并注册为 Spring Bean
      */
     public static void loadPlugins() {
@@ -155,6 +195,7 @@ public class PluginService {
         applyPendingDeletes();
         List<LoadedPluginJar> runtimePlugins = listCompatiblePluginJars(true)
                 .stream()
+                .filter(plugin -> !plugin.isStaticResourcePlugin())
                 .filter(PluginService::isRuntimePlugin)
                 .toList();
         if (CollUtil.isEmpty(runtimePlugins)) {
@@ -386,14 +427,15 @@ public class PluginService {
     }
 
     /**
-     * 单次打开 ZipFile，读取 plugin.json 并按 type 检测是否包含 WebUI 静态资源
+     * 单次打开 ZipFile，读取 plugin.json 并按 type 检测是否包含 WebUI / 播放器静态资源
      */
     private static LoadedPluginJar inspectJar(File jarFile) {
         if (Objects.isNull(jarFile) || !jarFile.isFile()) {
-            return new LoadedPluginJar(jarFile, null, false);
+            return new LoadedPluginJar(jarFile, null, false, false);
         }
         PluginInfo info = null;
         boolean hasWebUI = false;
+        boolean hasPlayer = false;
         try (ZipFile zipFile = new ZipFile(jarFile)) {
             ZipEntry manifest = zipFile.getEntry("plugin.json");
             if (Objects.nonNull(manifest)) {
@@ -413,10 +455,20 @@ public class PluginService {
                     }
                 }
             }
+            if (TYPE_PLAYER.equalsIgnoreCase(type)) {
+                Enumeration<? extends ZipEntry> entries = zipFile.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if (!entry.isDirectory() && entry.getName().startsWith("META-INF/resources/player/")) {
+                        hasPlayer = true;
+                        break;
+                    }
+                }
+            }
         } catch (Exception e) {
             log.warn("解析插件 {} 失败: {}", jarFile.getName(), e.getMessage());
         }
-        return new LoadedPluginJar(jarFile, info, hasWebUI);
+        return new LoadedPluginJar(jarFile, info, hasWebUI, hasPlayer);
     }
 
     /**
@@ -507,6 +559,29 @@ public class PluginService {
                 .setTags(tags)
                 .setPlugins(merged)
                 .setCurrentAniVersion(currentAniVersion);
+    }
+
+    /**
+     * 获取插件源配置（内置官方源 + 第三方插件源）
+     */
+    public PluginSources getSources() {
+        return PluginSourceUtil.buildPluginSources(
+                aniRssProperties.getPluginsSource(),
+                ConfigUtil.CONFIG.getCustomPluginSources()
+        );
+    }
+
+    /**
+     * 保存第三方插件源列表并失效本地缓存
+     */
+    public List<CustomPluginSource> saveSources(List<CustomPluginSource> sources) {
+        String officialUrl = aniRssProperties.getPluginsSource();
+        List<CustomPluginSource> normalized = PluginSourceUtil.normalizeSources(sources, officialUrl);
+        if (!ConfigUtil.update(cfg -> cfg.setCustomPluginSources(normalized))) {
+            throw new IllegalStateException("插件源配置保存失败");
+        }
+        FileUtil.del(new File(ConfigUtil.getConfigDir(), CACHE_FILE_NAME));
+        return normalized;
     }
 
     /**
@@ -702,30 +777,60 @@ public class PluginService {
      */
     private PluginSource fetchRemoteSource(boolean refresh) {
         File configDir = ConfigUtil.getConfigDir();
-        File cacheFile = new File(configDir, "plugins.json");
+        File cacheFile = new File(configDir, CACHE_FILE_NAME);
 
-        if (cacheFile.exists()) {
-            if (cacheFile.lastModified() < DateUtil.offsetDay(new Date(), -1).getTime()) {
-                refresh = true;
+        long expireAt = DateUtil.offsetDay(new Date(), -1).getTime();
+        if (!Boolean.TRUE.equals(refresh) && cacheFile.isFile() && cacheFile.lastModified() >= expireAt) {
+            // 空缓存/损坏缓存按未命中处理，拉取成功后用有效索引覆盖。
+            try {
+                PluginSource cached = GsonStatic.fromJson(FileUtil.readUtf8String(cacheFile), PluginSource.class);
+                if (cached != null) {
+                    return cached;
+                }
+            } catch (Exception e) {
+                log.warn("插件索引缓存解析失败，重新拉取: {}", e.getMessage());
             }
-        } else {
-            refresh = true;
         }
 
-        if (refresh) {
-            String pluginsSource = aniRssProperties.getPluginsSource();
-            log.info("plugins-source: {}", pluginsSource);
-            PluginSource source = HttpReq.get(pluginsSource)
-                    .thenFunction(res -> {
-                        HttpReq.assertStatus(res);
-                        return GsonStatic.fromJson(res.body(), PluginSource.class);
-                    });
-            Assert.notNull(source, "插件源数据为空");
-            FileUtil.writeUtf8String(GsonStatic.toJson(source), cacheFile);
-            return source;
-        }
+        PluginSource merged = fetchAndMergeSources();
+        FileUtils.writeStringAtomically(cacheFile, GsonStatic.toJson(merged));
+        return merged;
+    }
 
-        return GsonStatic.fromJson(FileUtil.readUtf8String(cacheFile), PluginSource.class);
+    /**
+     * 并发拉取官方源与已启用的第三方插件源并按优先级去重聚合
+     */
+    private PluginSource fetchAndMergeSources() {
+        List<PluginSource> sources = PluginSourceUtil.fetchSources(
+                aniRssProperties.getPluginsSource(),
+                ConfigUtil.CONFIG.getCustomPluginSources()
+        );
+        PluginSource merged = new PluginSource().merge(sources);
+        List<PluginInfo> validPlugins = merged.getPlugins().stream()
+                .filter(this::isValidRemotePlugin)
+                .map(plugin -> plugin.setFilename(StrUtil.trim(plugin.getFilename())))
+                .toList();
+        return merged.setPlugins(validPlugins).distinct();
+    }
+
+    private boolean isValidRemotePlugin(PluginInfo plugin) {
+        String filename = StrUtil.trim(plugin.getFilename());
+        if (!isValidFilename(filename)) {
+            log.warn("忽略来源 [{}] 中的非法插件文件名: {}", plugin.getSourceName(), filename);
+            return false;
+        }
+        if (StrUtil.hasBlank(plugin.getOwner(), plugin.getRepo(), plugin.getVersion())) {
+            log.warn("忽略来源 [{}] 中缺少 GitHub Release 信息的插件: {}", plugin.getSourceName(), filename);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean isValidFilename(String filename) {
+        return StrUtil.isNotBlank(filename)
+                && !FileNameUtil.containsInvalid(filename)
+                && !filename.contains("..")
+                && filename.toLowerCase(Locale.ROOT).endsWith(".jar");
     }
 
     /**

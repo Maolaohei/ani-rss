@@ -3,10 +3,12 @@ package ani.rss.controller;
 import ani.rss.annotation.Auth;
 import ani.rss.commons.FileUtils;
 import ani.rss.entity.Ani;
+import ani.rss.entity.PlayDetail;
 import ani.rss.entity.PlayItem;
 import ani.rss.entity.web.Result;
 import ani.rss.enums.StringEnum;
 import ani.rss.service.DownloadService;
+import ani.rss.service.PlayService;
 import ani.rss.util.other.AniUtil;
 import cn.hutool.core.codec.Base64;
 import cn.hutool.core.collection.CollUtil;
@@ -46,6 +48,9 @@ public class PlayController extends BaseController {
 
     @Resource
     private DownloadService downloadService;
+
+    @Resource
+    private PlayService playService;
 
     @Auth
     @Operation(summary = "获取内封字幕")
@@ -127,23 +132,18 @@ public class PlayController extends BaseController {
     @Operation(summary = "获取视频列表")
     @PostMapping("/playList")
     public Result<List<PlayItem>> playList(@RequestBody Ani ani) {
-        String url = ani.getUrl();
-        Optional<Ani> first = AniUtil.getAniList()
-                .stream()
-                .filter(it -> url.equals(it.getUrl()))
-                .findFirst();
-        if (first.isEmpty()) {
-            return Result.error();
+        return Result.success(playService.getPlayList(ani));
+    }
+
+    @Auth
+    @Operation(summary = "获取番剧播放详情")
+    @PostMapping("/playDetail")
+    public Result<PlayDetail> playDetail(@RequestBody Ani ani) {
+        PlayDetail detail = playService.getPlayDetail(ani);
+        if (Objects.isNull(detail)) {
+            return Result.error("订阅不存在");
         }
-        ani = first.get();
-
-        String downloadPath = downloadService.getDownloadPath(ani);
-        List<PlayItem> collect = getPlayItem(new File(downloadPath), new HashSet<>(), 0);
-
-        // 按照集数排序
-        CollUtil.sort(collect, Comparator.comparingDouble(PlayItem::getEpisode));
-
-        return Result.success(collect);
+        return Result.success(detail);
     }
 
     /**

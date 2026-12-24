@@ -6,6 +6,7 @@ import ani.rss.service.PluginService;
 import ani.rss.service.TaskService;
 import ani.rss.util.other.AniUtil;
 import ani.rss.util.other.ConfigUtil;
+import ani.rss.util.other.PasskeyUtil;
 import ani.rss.util.other.TorrentUtil;
 import cn.hutool.core.net.NetUtil;
 import cn.hutool.core.util.RuntimeUtil;
@@ -38,6 +39,7 @@ public class Runner implements ApplicationRunner {
             ConfigUtil.backup();
 
             AniUtil.load();
+            PasskeyUtil.load();
             // 恢复上一轮 RSS 调度快照（"上一轮已处理"与订阅级失败明细），不恢复活动态
             ani.rss.task.RssTask.restorePersistedState();
             // 清理 OpenList 离线标记残留(正式记录已存在的 pending)

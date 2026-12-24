@@ -1,12 +1,12 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'is-play-detail': isPlayDetail }">
     <aside class="app-nav">
       <div class="app-brand">
         <img class="app-logo" src="/icon.svg" alt="ANI-RSS">
         <span>ANI-RSS</span>
       </div>
       <el-menu
-          :default-active="route.path"
+          :default-active="activeMenu"
           :ellipsis="false"
           class="app-menu"
           router>
@@ -54,13 +54,26 @@
         </el-menu-item>
       </el-menu>
     </aside>
-    <main class="app-main">
+    <main class="app-main" :class="{ 'is-scrollable': isPlayDetail }">
       <RouterView v-slot="{ Component }">
-        <KeepAlive>
+        <KeepAlive exclude="PlayDetailView">
           <component :is="Component"/>
         </KeepAlive>
       </RouterView>
     </main>
+    <!-- 全局 RSS 刷新进度浮标（复用 /api/rssJobStatus，仅在刷新中展示） -->
+    <div v-if="rssStatus.running" class="global-rss-pill" role="status" aria-live="polite">
+      <span class="global-rss-dot"/>
+      <span class="global-rss-label">RSS 刷新中</span>
+      <span v-if="rssStatus.subscriptionTotal > 0" class="global-rss-count">
+        {{ rssStatus.subscriptionCompleted }}/{{ rssStatus.subscriptionTotal }}
+      </span>
+      <span class="global-rss-bar">
+        <span class="global-rss-bar-fill"
+              :class="{'is-indeterminate': rssStatus.subscriptionTotal <= 0}"
+              :style="rssStatus.subscriptionTotal > 0 ? {width: `${rssPercent}%`} : undefined"/>
+      </span>
+    </div>
     <!-- 登录后提示默认凭据，允许稍后处理，也可直接进入登录设置。 -->
     <el-dialog v-model="defaultLoginDialogVisible" title="请修改默认登录信息"
                width="min(440px, calc(100vw - 32px))" :close-on-click-modal="false">
@@ -79,15 +92,18 @@
 </template>
 
 <script setup>
-import {onMounted, ref} from "vue";
+import {computed, onMounted, onUnmounted, ref} from "vue";
 import {useLocalStorage} from "@vueuse/core";
 import {RouterView, useRoute, useRouter} from "vue-router";
 import {Collection, Download, House, Setting, Tickets, Tools, VideoCamera} from "@element-plus/icons-vue";
 import {initLayout} from "@/js/global.js";
 import * as http from "@/js/http.js";
+import {rssPercent, rssStatus, startRssStatusPolling, stopRssStatusPolling} from "@/js/rss-status.js";
 
 const route = useRoute()
 const router = useRouter()
+const isPlayDetail = computed(() => route.path.startsWith('/play/'))
+const activeMenu = computed(() => isPlayDetail.value ? '/subscriptions' : route.path)
 const defaultLoginDialogVisible = ref(false)
 // 在当前浏览器持久化提醒偏好，刷新页面或重新登录后仍然生效。
 const hideDefaultLoginReminder = useLocalStorage('hide-default-login-reminder', false)
@@ -119,6 +135,11 @@ const openLoginSettings = () => {
 onMounted(() => {
   initLayout()
   checkDefaultLogin()
+  startRssStatusPolling()
+})
+
+onUnmounted(() => {
+  stopRssStatusPolling()
 })
 </script>
 
@@ -189,6 +210,81 @@ onMounted(() => {
   min-width: 0;
   height: 100%;
   overflow: hidden;
+}
+
+.app-main.is-scrollable {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.app-shell.is-play-detail .app-nav {
+  background: color-mix(in srgb, var(--el-bg-color) 62%, transparent);
+}
+
+.global-rss-pill {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--el-color-primary-light-7);
+  background: var(--el-bg-color-overlay);
+  color: var(--el-text-color-primary);
+  font-size: 12px;
+  box-shadow: var(--el-box-shadow-light);
+  pointer-events: none;
+}
+
+.global-rss-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  animation: rss-pulse 1.2s ease-in-out infinite;
+}
+
+.global-rss-label {
+  font-weight: 600;
+}
+
+.global-rss-count {
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.global-rss-bar {
+  width: 56px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--el-fill-color);
+}
+
+.global-rss-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--el-color-primary);
+  transition: width 0.3s ease;
+}
+
+.global-rss-bar-fill.is-indeterminate {
+  width: 40%;
+  animation: rss-slide 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes rss-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes rss-slide {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(180%); }
 }
 
 @media (max-width: 800px) {

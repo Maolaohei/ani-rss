@@ -116,7 +116,7 @@ export let configData = {
     "ovaRenameTemplate": "${title} (${year}) [${subgroup}]",
     "renameDelYear": false,
     "renameDelTmdbId": false,
-    "maxFileNameLength": 0,
+    "maxFileNameBytes": 240,
     // 后端默认 true
     "verifyLoginIp": true,
     "autoTrackersUpdate": false,

@@ -27,6 +27,16 @@ import java.util.List;
 public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // 挂载已安装的播放器插件静态资源到 /player/**（优先于全局 /**）
+        List<String> pluginPlayers = PluginService.listPlayerResourceLocations();
+        PluginService.markPlayerPluginLoaded(CollUtil.isNotEmpty(pluginPlayers));
+        if (CollUtil.isNotEmpty(pluginPlayers)) {
+            registry.addResourceHandler("/player/**")
+                    .addResourceLocations(pluginPlayers.toArray(String[]::new))
+                    .resourceChain(false)
+                    .addResolver(new EncodedResourceResolver());
+        }
+
         ResourceHandlerRegistration registration = registry.addResourceHandler("/**");
         // 兼容 fork 的 webui/ 目录覆盖：优先级最高
         File webuiDir = new File(ConfigUtil.getConfigDir(), "webui");

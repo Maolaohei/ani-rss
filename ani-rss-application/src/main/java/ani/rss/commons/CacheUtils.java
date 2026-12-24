@@ -120,6 +120,21 @@ public class CacheUtils {
     }
 
     /**
+     * 原子取出并删除缓存项，过期项按不存在处理（用于一次性 challenge 等防重放场景）。
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> V take(Object key) {
+        if (key == null) {
+            return null;
+        }
+        Entry entry = CACHE.remove(key);
+        if (entry == null || entry.expired(System.nanoTime())) {
+            return null;
+        }
+        return (V) entry.value();
+    }
+
+    /**
      * 仅供测试：清空全部条目。
      * <p>
      * 这是 JVM 级静态状态，用例之间会互相串数据（表现为"单独跑通过、全量跑失败"），

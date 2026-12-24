@@ -127,7 +127,7 @@ const updateText = computed(() => {
 const handleCoverClick = () => {
   const action = ['edit', 'playlist', 'cover'].includes(coverClickAction.value)
       ? coverClickAction.value
-      : 'cover'
+      : 'playlist'
   emit(action, props.item)
 }
 

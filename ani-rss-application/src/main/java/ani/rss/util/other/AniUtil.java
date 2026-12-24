@@ -166,11 +166,8 @@ public class AniUtil {
         File configFile = getAniFile();
 
         if (!configFile.exists()) {
-            // 原子写：先写临时文件再 move 替换，避免首启写盘途中断电留下截断的订阅文件
-            File temp = new File(configFile + ".temp");
-            FileUtil.del(temp);
-            FileUtil.writeUtf8String(GsonStatic.toJson(ANI_LIST), temp);
-            FileUtils.move(temp.toPath(), configFile.toPath());
+            // 原子写：唯一临时文件 + fsync + 原子替换，避免首启写盘途中断电留下截断的订阅文件
+            FileUtils.writeStringAtomically(configFile, GsonStatic.toJson(ANI_LIST));
         }
         String s = FileUtil.readUtf8String(configFile);
 
@@ -359,7 +356,6 @@ public class AniUtil {
     private static void doSync() {
         File configFile = getAniFile();
         log.debug("保存订阅 {}", configFile);
-        File temp = new File(configFile + ".temp");
         try {
             // 健康分仅为 API 展示字段，落盘前清空，避免污染 ani.v2.json
             for (Ani ani : ANI_LIST) {
@@ -379,20 +375,12 @@ public class AniUtil {
                 return;
             }
 
-            FileUtil.del(temp);
-            FileUtil.writeUtf8String(json, temp);
-            FileUtils.move(temp.toPath(), configFile.toPath());
+            FileUtils.writeStringAtomically(configFile, json);
             LAST_WRITTEN_JSON = json;
             log.debug("保存成功 {}", configFile);
         } catch (Exception e) {
             log.error("保存失败 {}", configFile);
             log.error(e.getMessage(), e);
-        } finally {
-            // 失败残留的半截 temp 必须清理，避免堆积与下次误读
-            try {
-                FileUtil.del(temp);
-            } catch (Exception ignored) {
-            }
         }
     }
 

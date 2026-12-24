@@ -456,6 +456,11 @@ export let testIpWhitelist = () => fetch('api/testIpWhitelist', {method: 'post'}
 export let playList = (ani) => api.post('api/playList', ani)
 
 /**
+ * 获取番剧播放详情（本地刮削元数据 + 视频列表）
+ */
+export let playDetail = (ani) => api.post('api/playDetail', ani)
+
+/**
  * 获取内封字幕
  * @param filename 视频文件路径
  * @returns {Promise<unknown>}
@@ -747,6 +752,16 @@ export let deletePlugin = (filename) => api.post(`api/plugins/delete?filename=${
 export let uploadPlugin = (formData) => postFormData('api/plugins/upload', formData)
 
 /**
+ * 获取插件源配置
+ */
+export let pluginSources = () => api.post('api/plugins/sources')
+
+/**
+ * 保存第三方插件源配置
+ */
+export let savePluginSources = (sources) => api.post('api/plugins/sources/save', sources)
+
+/**
  * multipart 表单提交（绕开 api.js 的 JSON 封装，与 importConfig 同处理方式）。
  * 返回原始 { code, message, data }，由调用方判定业务结果。
  */
@@ -766,3 +781,43 @@ let postFormData = (url, formData) => {
  * @returns {Promise<unknown>}
  */
 export let themes = (refresh = false) => api.get(`api/themes?refresh=${refresh}`)
+
+/**
+ * 查询当前域名 Passkey 可用状态
+ */
+export let passkeyStatus = () => api.post('api/passkey/status', null, {silent: true})
+
+/**
+ * 获取 Passkey 登录选项
+ */
+export let passkeyLoginOptions = () => api.post('api/passkey/login/options')
+
+/**
+ * 校验 Passkey 登录断言
+ */
+export let passkeyLoginVerify = (payload) => api.post('api/passkey/login/verify', payload)
+
+/**
+ * 获取已绑定的 Passkey 列表
+ */
+export let passkeyList = () => api.post('api/passkey/list')
+
+/**
+ * 获取 Passkey 注册选项
+ */
+export let passkeyRegisterOptions = () => api.post('api/passkey/register/options')
+
+/**
+ * 校验并保存 Passkey
+ */
+export let passkeyRegisterVerify = (payload) => api.post('api/passkey/register/verify', payload)
+
+/**
+ * 重命名 Passkey
+ */
+export let passkeyRename = (id, name) => api.post('api/passkey/rename', {id, name})
+
+/**
+ * 删除 Passkey
+ */
+export let passkeyDelete = (id) => api.post('api/passkey/delete', {id})

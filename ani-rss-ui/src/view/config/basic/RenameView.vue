@@ -11,12 +11,16 @@
       </template>
     </el-input-number>
   </SettingsItem>
-  <SettingsItem label="最大文件名长度">
+  <SettingsItem label="最大文件名长度（0 不限）">
     <div>
-      <el-input-number v-model:model-value="props.config.maxFileNameLength" :min="0"/>
+      <el-input-number v-model:model-value="props.config.maxFileNameBytes" :min="0">
+        <template #suffix>
+          <span>字节</span>
+        </template>
+      </el-input-number>
       <br>
       <el-text class="mx-1" size="small">
-        超出该长度的文件名会被截断；填 0 表示不限制
+        按 UTF-8 字节数截断主文件名（不含扩展名），填 0 表示不限制
       </el-text>
     </div>
   </SettingsItem>

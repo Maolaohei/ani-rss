@@ -101,6 +101,7 @@ import PopconfirmView from "@/view/custom/PopconfirmView.vue";
 import PageHeaderView from "@/view/custom/PageHeaderView.vue";
 import {subscriptionViewMode} from "@/js/global.js";
 import * as http from "@/js/http.js";
+import {notifyRssRefreshStarted} from "@/js/rss-status.js";
 
 const listRef = ref()
 const addRef = ref()
@@ -207,6 +208,7 @@ const refreshAni = () => {
   refreshLoading.value = true
   http.refreshAll()
       .then(res => {
+        notifyRssRefreshStarted()
         // 忙碌时的"让路/排队"属中性结果，不再统一用绿色成功提示
         const message = res.message
         if (taskBusy.value || message.indexOf('排队') > -1) {

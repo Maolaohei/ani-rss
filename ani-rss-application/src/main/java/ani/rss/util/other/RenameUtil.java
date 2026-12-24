@@ -66,7 +66,7 @@ public class RenameUtil {
 
     /**
      * 文件名 UTF-8 字节硬上限。ext4 / NTFS 单段上限 255 字节，115 与 Alist 亦同，
-     * 超出直接创建失败；{@code maxFileNameLength=0}（不限）时用它兜底。
+     * 超出直接创建失败；供 {@link #capUtf8Bytes(String, int)} 等文件名兜底逻辑使用。
      */
     public static final int MAX_FILE_NAME_BYTES = 255;
 
@@ -520,7 +520,7 @@ public class RenameUtil {
         if (ova && !v2) {
             // 旧逻辑：OVA 不解析集数
             title = renameDel(title);
-            item.setReName(title);
+            item.setReName(truncateFileName(title));
             return true;
         }
 
@@ -775,15 +775,12 @@ public class RenameUtil {
         // 文件名，115/Emby 侧表现为" xxx.mkv"这类看不见的脏名，这里统一裁掉。
         reName = StrUtil.trim(reName);
 
-        Integer maxFileNameLength = config.getMaxFileNameLength();
+        reName = truncateFileName(reName);
 
-        if (maxFileNameLength != null && maxFileNameLength > 0) {
-            reName = StrUtil.sub(reName, 0, maxFileNameLength);
-        } else {
-            // maxFileNameLength=0 表示"不限"，但文件系统与网盘仍按 UTF-8 字节计数：
-            // 超 255 字节在 115/Alist 上会直接创建失败，而中文标题一字 3 字节，
-            // 100 字就触顶。这里保留一个硬上限兜底，不改变"0=不按字符数截断"的语义。
-            reName = capUtf8Bytes(reName, MAX_FILE_NAME_BYTES);
+        // 兼容仍直接调用旧接口、只提交 maxFileNameLength 的客户端（启动迁移后该字段通常为 null）
+        Integer legacyMaxFileNameLength = config.getMaxFileNameLength();
+        if (legacyMaxFileNameLength != null && legacyMaxFileNameLength > 0) {
+            reName = StrUtil.sub(reName, 0, legacyMaxFileNameLength).trim();
         }
 
         // 提取版本号用于洗版判断
@@ -793,6 +790,27 @@ public class RenameUtil {
         item
                 .setReName(reName);
         return true;
+    }
+
+    /**
+     * 按 UTF-8 字节数截断主文件名（不含扩展名），配置为空时按默认 240 字节处理，小于等于 0 表示不限。
+     * 截断点落在多字节字符中间时退到该字符首字节，避免产生乱码。
+     */
+    static String truncateFileName(String name) {
+        Integer configured = ConfigUtil.CONFIG.getMaxFileNameBytes();
+        int limit = configured == null ? 240 : configured;
+        if (StrUtil.isEmpty(name) || limit <= 0) {
+            return name;
+        }
+        byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length <= limit) {
+            return name;
+        }
+        int end = limit;
+        while (end > 0 && (bytes[end] & 0xC0) == 0x80) {
+            end--;
+        }
+        return new String(bytes, 0, end, StandardCharsets.UTF_8).trim();
     }
 
     /**
@@ -1091,8 +1109,7 @@ public class RenameUtil {
     /**
      * 按 UTF-8 字节数截断文件名，尽量保留扩展名。
      * <p>
-     * 只在 {@code maxFileNameLength <= 0}（用户选择"不限制字符数"）时作为硬兜底使用：
-     * 中文标题一字 3 字节，长标题 + 组名在 115 上会因超过 255 字节而创建失败。
+     * 保留给需要连同扩展名一起截断的调用方；改名主名截断使用 {@link #truncateFileName(String)}。
      */
     public static String capUtf8Bytes(String name, int maxBytes) {
         if (StrUtil.isBlank(name) || maxBytes <= 0) {

@@ -18,6 +18,11 @@ export default defineConfig({
                 // port upstream 3.2.30: dev 代理支持 https 后端（自签证书）
                 changeOrigin: true,
                 secure: false
+            },
+            '/player': {
+                target: serverHost ? serverHost : 'http://127.0.0.1:7789',
+                changeOrigin: true,
+                secure: false
             }
         }
     },
@@ -88,13 +93,6 @@ export default defineConfig({
                 chunkFileNames: () => {
                     return `assets/[name]-[hash].js`;
                 }
-            }
-        },
-        minify: 'terser',
-        terserOptions: {
-            compress: {
-                drop_console: false,
-                drop_debugger: true,
             }
         }
     }

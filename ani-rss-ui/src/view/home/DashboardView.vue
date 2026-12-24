@@ -1,7 +1,6 @@
 <template>
   <div class="dashboard-page app-page-layout">
     <EditAniView ref="editAniRef"/>
-    <PlayListView ref="playListRef"/>
     <CoverView ref="coverRef"/>
     <DelAniView ref="delAniRef" @callback="reloadAfterDelete"/>
     <BgmRateView ref="bgmRateRef"/>
@@ -44,8 +43,8 @@
 
 <script setup>
 import {ref} from "vue";
+import {useRouter} from "vue-router";
 import EditAniView from "@/view/home/EditAniView.vue";
-import PlayListView from "@/view/play/PlayListView.vue";
 import CoverView from "@/view/home/CoverView.vue";
 import DelAniView from "@/view/home/DelAniView.vue";
 import BgmRateView from "@/view/home/BgmRateView.vue";
@@ -57,11 +56,15 @@ import {useDashboard} from "./dashboard/useDashboard.js";
 const editAniRef = ref()
 const delAniRef = ref()
 const coverRef = ref()
-const playListRef = ref()
 const bgmRateRef = ref()
+const router = useRouter()
 
 const openEdit = item => editAniRef.value?.show(item)
-const openPlaylist = item => playListRef.value?.show(item)
+const openPlaylist = item => {
+  if (item?.id) {
+    router.push(`/play/${item.id}`)
+  }
+}
 const openCover = item => coverRef.value?.show(item)
 const openDelete = items => delAniRef.value?.show(items)
 const openRate = item => bgmRateRef.value?.show(item)
