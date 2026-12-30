@@ -23,6 +23,26 @@
 
 ---
 
+## 4.1.7 增量（2026-12）— 跟进上游 v4.1.5 / v4.1.6 / v4.1.7
+
+### 安全：修复伪造 X-Forwarded-For 绕过 IP 白名单（上游 f5256f3ab）
+
+- `AuthUtil` 新增 `getClientIp()` / `resolveClientIp()` / `normalizeIp()` / `isTrustedProxy()`：仅当直连来源在受信任反代列表（支持单 IP 与 IPv4 CIDR）时才解析 XFF，从右向左仅剥离受信任代理，合并多条同名 XFF 头，遇畸形 IP 或 `unknown` 立即 fail-closed 返回 `null`；IP 规范化覆盖 IPv6 展开/压缩与 IPv4-mapped IPv6，并剥离 `[ipv6]:port` / `ipv4:port`；
+- `IpWhitelist` 改用 `getClientIp()`，单 IP 规则按规范化格式比对，解析失败禁止免登录；
+- 新增 `AuthUtilClientIpTest` 7 项回归测试；版本号同步至 `4.1.7`，兼容声明 `minVersion` 为 4.1.6 / 4.1.7 的插件。
+
+### 修复：等待 qBittorrent 完成跨卷迁移（上游 #769 / d4a57cda5）
+
+- 完结迁移不再 `setSavePath` + 固定 `sleep(3000)` 后直接移动源目录；qBittorrent 改由 `moveCompletedTorrents` 轮询最多 5 分钟，核对 `content_path` / `save_path`、源文件消失与目标文件到位，未确认则抛异常保留源目录，避免提前搬走仍在队列中的种子文件；
+- 其他下载器保持原有迁移路径；完结目录与源目录相同时直接跳过。
+
+### 功能与体验
+
+- 外部播放器新增 AniKino 协议唤起（上游 467daf590）；
+- 关键词设置与批量添加订阅弹窗加 `append-to-body`，修复弹窗层级被遮挡（上游 3396ce403）。
+
+---
+
 ## 4.1.5 增量（2026-12）
 
 ### 修复：新版插件二进制兼容

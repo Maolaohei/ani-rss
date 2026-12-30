@@ -1,6 +1,5 @@
 package ani.rss.util.other;
 
-import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.GsonStatic;
 import ani.rss.entity.*;
@@ -750,28 +749,15 @@ public class AniUtil {
         // 新文件路径
         String newPath = SpringUtil.getBean(DownloadService.class).getDownloadPath(ani, config);
 
-        if (!FileUtil.exist(oldPath)) {
-            // 旧文件不存在
+        if (!FileUtil.exist(oldPath) || FileUtil.equals(new File(oldPath), new File(newPath))) {
+            // 源目录不存在，或完结目录与源目录相同
             return;
         }
 
         FileUtil.mkdir(newPath);
 
-        List<TorrentsInfo> torrentsInfos = TorrentUtil.getTorrentsInfos();
-
-        for (TorrentsInfo torrentsInfo : torrentsInfos) {
-            String downloadDir = torrentsInfo.getDownloadDir();
-            if (!downloadDir.equals(oldPath)) {
-                // 旧位置不相同
-                continue;
-            }
-            // 修改保存位置
-            TorrentUtil.setSavePath(torrentsInfo, newPath);
-        }
-
-        if (!torrentsInfos.isEmpty()) {
-            ThreadUtil.sleep(3000);
-        }
+        // 下载器迁移失败时，保留源目录供后续处理
+        TorrentUtil.moveCompletedTorrents(ani, oldPath, newPath);
 
         File[] files = FileUtils.listFiles(oldPath);
 

@@ -5,6 +5,7 @@ import ani.rss.commons.ExceptionUtils;
 import ani.rss.commons.FileUtils;
 import ani.rss.commons.PinyinUtils;
 import ani.rss.download.BaseDownload;
+import ani.rss.download.qBittorrent;
 import ani.rss.entity.Ani;
 import ani.rss.entity.Config;
 import ani.rss.entity.Item;
@@ -827,6 +828,26 @@ public class TorrentUtil {
             DOWNLOAD.setSavePath(torrentsInfo, path);
         } catch (Exception e) {
             log.error(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 在处理完结目录的剩余文件之前，先迁移下载器管理的任务（跟进上游 #769）。
+     */
+    public static void moveCompletedTorrents(Ani ani, String oldPath, String newPath) {
+        if (DOWNLOAD instanceof qBittorrent qb) {
+            qb.moveCompletedTorrents(oldPath, newPath);
+            return;
+        }
+
+        List<TorrentsInfo> torrents = getTorrentsInfos().stream()
+                .filter(torrent -> oldPath.equals(torrent.getDownloadDir()))
+                .toList();
+        for (TorrentsInfo torrent : torrents) {
+            setSavePath(torrent, newPath);
+        }
+        if (!torrents.isEmpty()) {
+            ThreadUtil.sleep(3000);
         }
     }
 

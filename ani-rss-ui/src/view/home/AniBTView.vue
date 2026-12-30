@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="batchAdditionDialogVisible" align-center center title="正在批量添加订阅"
+  <el-dialog v-model="batchAdditionDialogVisible" append-to-body align-center center title="正在批量添加订阅"
              width="500"
              :close-on-click-modal="false"
              :close-on-press-escape="false"

@@ -11,7 +11,12 @@ import ani.rss.entity.Login;
 import ani.rss.entity.web.Result;
 import ani.rss.entity.web.ResultCode;
 import ani.rss.exception.ResultException;
+import ani.rss.util.basic.CidrRangeChecker;
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.lang.PatternPool;
+import cn.hutool.core.net.NetUtil;
 import cn.hutool.core.text.StrFormatter;
+import cn.hutool.core.util.NumberUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
@@ -19,6 +24,7 @@ import cn.hutool.crypto.SecureUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
+import java.net.InetAddress;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -100,51 +106,158 @@ public class AuthUtil {
     }
 
     /**
-     * 获取ip地址
-     *
-     * @return
+     * 保留原有日志、令牌签发和登录计数的 IP 格式，鉴权时使用 getClientIp()。
      */
     public static String getIp() {
+        return StrUtil.blankToDefault(getClientIp(), "未知");
+    }
+
+    /**
+     * 获取当前请求的客户端地址，无法确定来源时返回 null。
+     */
+    public static String getClientIp() {
         try {
-            Config config = ConfigUtil.CONFIG;
-            List<String> reverseProxyTrustIpList = config.getReverseProxyTrustIpList();
-            Boolean reverseProxyTrustIpListEnabled = config.getReverseProxyTrustIpListEnabled();
-
             HttpServletRequest request = Global.REQUEST.get();
-            String ip = request.getRemoteAddr();
-            if (!reverseProxyTrustIpListEnabled) {
-                // 未启用 受信任的反向代理IP
-                return ip;
+            if (Objects.isNull(request)) {
+                return null;
             }
-
-            if (!reverseProxyTrustIpList.contains(ip)) {
-                // 不在名单中, 受信任的反向代理IP
-                return ip;
-            }
-
-            // https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers/X-Forwarded-For
-            String forwardedFor = request.getHeader("X-Forwarded-For");
-            if (StrUtil.isNotBlank(forwardedFor)) {
-                // 从右往左遍历 XFF 段：跳过命中受信代理名单的段，第一个非受信段即客户端 IP；
-                // 全部为受信代理则回退直连地址，避免伪造 XFF 头绕过白名单等安全判定
-                List<String> segments = StrUtil.split(forwardedFor, ",", true, true);
-                for (int i = segments.size() - 1; i >= 0; i--) {
-                    String segment = segments.get(i);
-                    if (reverseProxyTrustIpList.contains(segment)) {
-                        // 受信代理本身，继续向左找
-                        continue;
-                    }
-                    return segment;
-                }
-                log.debug("X-Forwarded-For 全部为受信代理，回退使用直连地址: {}", ip);
-            }
-
-            return ip;
+            Config config = ConfigUtil.CONFIG;
+            return resolveClientIp(
+                    request,
+                    config.getReverseProxyTrustIpListEnabled(),
+                    config.getReverseProxyTrustIpList()
+            );
         } catch (Exception e) {
             String message = ExceptionUtils.getMessage(e);
             log.error(message, e);
         }
-        return "未知";
+        return null;
+    }
+
+    /**
+     * 解析客户端真实 IP：仅当直连来源在受信任反向代理列表中时，
+     * 从右向左遍历 X-Forwarded-For 并仅剥离受信任代理节点，取第一个非受信任 IP。
+     *
+     * @param request                        HTTP 请求
+     * @param reverseProxyTrustIpListEnabled 是否启用受信任反向代理
+     * @param reverseProxyTrustIpList        受信任反向代理 IP 列表
+     * @return 规范化后的客户端 IP，无法确定时返回 null
+     */
+    static String resolveClientIp(HttpServletRequest request,
+                                  Boolean reverseProxyTrustIpListEnabled,
+                                  List<String> reverseProxyTrustIpList) {
+        String normalizedRemote = normalizeIp(request.getRemoteAddr());
+        // 仅受信任的直连代理可以提供转发链，非法直连地址不参与鉴权。
+        if (StrUtil.isBlank(normalizedRemote) || !Boolean.TRUE.equals(reverseProxyTrustIpListEnabled)
+                || !isTrustedProxy(normalizedRemote, reverseProxyTrustIpList)) {
+            return normalizedRemote;
+        }
+
+        // 收集所有 X-Forwarded-For 请求头（HTTP 规范允许多条同名头按顺序拼接）
+        // https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers/X-Forwarded-For
+        List<String> hops = new ArrayList<>();
+        Enumeration<String> headers = request.getHeaders("X-Forwarded-For");
+        while (Objects.nonNull(headers) && headers.hasMoreElements()) {
+            // 保留空项，防止跳过缺失的来源地址后继续采信左侧内容。
+            Collections.addAll(hops, headers.nextElement().split(",", -1));
+        }
+
+        // 从右向左解析，仅剥离受信任代理，绝不信任客户端可伪造的最左项
+        for (int i = hops.size() - 1; i >= 0; i--) {
+            String candidate = normalizeIp(hops.get(i));
+            if (StrUtil.isBlank(candidate)) {
+                // 遇到畸形 IP 或 unknown 时立即停止（fail-closed），绝不继续向左读取
+                return null;
+            }
+            if (isTrustedProxy(candidate, reverseProxyTrustIpList)) {
+                continue;
+            }
+            return candidate;
+        }
+
+        // 缺失转发头或链中只有代理时，不能把代理当作客户端。
+        return null;
+    }
+
+    /**
+     * 判断规范化后的 IP 是否属于受信任反向代理列表（支持单个 IPv4/IPv6 及 IPv4 CIDR）
+     */
+    static boolean isTrustedProxy(String normalizedIp, List<String> reverseProxyTrustIpList) {
+        if (StrUtil.isBlank(normalizedIp) || CollUtil.isEmpty(reverseProxyTrustIpList)) {
+            return false;
+        }
+        for (String entry : reverseProxyTrustIpList) {
+            String trimmed = StrUtil.trim(entry);
+            if (StrUtil.isBlank(trimmed)) {
+                continue;
+            }
+            if (CidrRangeChecker.CIDR_PATTERN.matcher(trimmed).matches()) {
+                if (CidrRangeChecker.isIpInRange(normalizedIp, trimmed)) {
+                    return true;
+                }
+                continue;
+            }
+            if (normalizedIp.equals(normalizeIp(trimmed))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 规范化 IP 字面量（基于 JDK InetAddress.ofLiteral，不触发 DNS 解析）
+     *
+     * @param raw 原始 IP 字符串
+     * @return 规范化后的 IP，格式非法时返回 null
+     */
+    public static String normalizeIp(String raw) {
+        String value = StrUtil.trim(raw);
+        if (NetUtil.isUnknown(value)) {
+            return null;
+        }
+
+        // 去除 [ipv6]:port、[ipv6] 或 ipv4:port 中的方括号与端口
+        if (value.startsWith("[")) {
+            int endIdx = value.indexOf(']');
+            if (endIdx <= 1) {
+                return null;
+            }
+            String remainder = value.substring(endIdx + 1);
+            if (StrUtil.isNotEmpty(remainder) && (!remainder.startsWith(":") || !isValidPort(remainder.substring(1)))) {
+                return null;
+            }
+            value = value.substring(1, endIdx);
+        } else if (StrUtil.count(value, ':') == 1) {
+            String portStr = StrUtil.subAfter(value, ':', false);
+            if (!isValidPort(portStr)) {
+                return null;
+            }
+            value = StrUtil.subBefore(value, ':', false);
+        }
+
+        // 非 IPv6 时使用标准 IPv4 正则校验，拒绝 127.1 等简写形式
+        if (!value.contains(":") && !PatternPool.IPV4.matcher(value).matches()) {
+            return null;
+        }
+
+        // 剥离可选的 IPv6 Zone ID（如 fe80::1%eth0）
+        if (value.contains("%")) {
+            value = StrUtil.subBefore(value, '%', false);
+        }
+
+        try {
+            // IPv4-mapped IPv6（如 ::ffff:192.168.1.1）会自动转为标准 IPv4
+            return InetAddress.ofLiteral(value).getHostAddress();
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * 校验 IP 字面量附带的端口。
+     */
+    private static boolean isValidPort(String portStr) {
+        return NumberUtil.isInteger(portStr) && NetUtil.isValidPort(Integer.parseInt(portStr));
     }
 
     /**

@@ -35,10 +35,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * qBittorrent
@@ -67,8 +72,10 @@ public class qBittorrent implements BaseDownload {
      * @return
      */
     public static List<FileEntity> files(TorrentsInfo torrentsInfo, Boolean filter, Config config) {
-        String hash = torrentsInfo.getHash();
+        return filesByHash(torrentsInfo.getHash(), filter, config);
+    }
 
+    private static List<FileEntity> filesByHash(String hash, Boolean filter, Config config) {
         return apiGet("/api/v2/torrents/files", req -> req.form("hash", hash), res -> {
             HttpReq.assertStatus(res);
             return GsonStatic.fromJsonList(res.body(), FileEntity.class).stream()
@@ -747,17 +754,152 @@ public class qBittorrent implements BaseDownload {
     @Override
     public void setSavePath(TorrentsInfo torrentsInfo, String path) {
         // (E1) 走统一封装(401/403+SID 自动重登一次)
+        setSavePathByHash(torrentsInfo.getHash(), path);
+    }
+
+    private static void setSavePathByHash(String hash, String path) {
         apiPost("/api/v2/torrents/setAutoManagement",
-                req -> req.form("hashes", torrentsInfo.getHash()).form("enable", false),
-                HttpResponse::isOk);
-        apiPost("/api/v2/torrents/setSavePath",
-                req -> req.form("hashes", torrentsInfo.getHash()).form("path", path),
+                req -> req.form("hashes", hash).form("enable", false),
                 res -> {
-                    if (!res.isOk()) {
-                        log.error(res.body());
-                    }
+                    HttpReq.assertStatus(res);
                     return null;
                 });
+        apiPost("/api/v2/torrents/setSavePath",
+                req -> req.form("hashes", hash).form("path", path),
+                res -> {
+                    HttpReq.assertStatus(res);
+                    return null;
+                });
+    }
+
+    /**
+     * 跟进上游 #769：先让 qBittorrent 搬运种子文件，确认下载器状态与磁盘文件一致后才允许处理源目录。
+     */
+    public void moveCompletedTorrents(String oldPath, String newPath) {
+        Path source = Path.of(oldPath).toAbsolutePath().normalize();
+        Path target = Path.of(newPath).toAbsolutePath().normalize();
+        List<CompletedTorrent> torrents = new ArrayList<>();
+        Set<Path> torrentFiles = new HashSet<>();
+        Set<Path> filesToVerifyAtTarget = new HashSet<>();
+
+        for (CompletedTorrent torrent : fetchCompletedTorrents()) {
+            Path savePath = torrentPath(torrent.savePath);
+            Path contentPath = torrentPath(torrent.contentPath);
+            boolean inSource = source.equals(savePath) || (contentPath != null && contentPath.startsWith(source));
+            // 重试时，目标目录中已有的任务也可能在源目录留下同名文件。
+            boolean inTarget = target.equals(savePath) && isAniRssTorrent(torrent);
+            if (!inSource && !inTarget) {
+                continue;
+            }
+            // 同目录中存在其他任务时，保留目录，避免把其文件当成附属文件搬走。
+            Assert.isTrue(isAniRssTorrent(torrent) && (source.equals(savePath) || target.equals(savePath)),
+                    "源目录仍有其他 qBittorrent 任务: {}", torrent.name);
+            torrents.add(torrent);
+
+            List<FileEntity> files = filesByHash(torrent.hash, false, ConfigUtil.CONFIG);
+            Assert.notEmpty(files, "无法确认 qBittorrent 任务文件: {}", torrent.name);
+            for (FileEntity file : files) {
+                String name = file.getName();
+                Assert.notBlank(name, "qBittorrent 任务包含空文件路径: {}", torrent.name);
+                Path sourceFile = source.resolve(name).normalize();
+                Assert.isTrue(sourceFile.startsWith(source) && !sourceFile.equals(source),
+                        "qBittorrent 任务文件不在源目录下: {}", name);
+                Path relative = source.relativize(sourceFile);
+                torrentFiles.add(relative);
+                torrentFiles.add(partialFile(relative));
+                if (!Files.notExists(sourceFile, LinkOption.NOFOLLOW_LINKS)
+                        || !Files.notExists(source.resolve(partialFile(relative)), LinkOption.NOFOLLOW_LINKS)) {
+                    filesToVerifyAtTarget.add(relative);
+                }
+            }
+        }
+
+        if (torrents.isEmpty()) {
+            return;
+        }
+
+        for (CompletedTorrent torrent : torrents) {
+            // 重试时，已经排队或正在移动的任务继续由 qBittorrent 处理。
+            if (torrent.state != TorrentsStateEnum.moving && !target.equals(torrentPath(torrent.savePath))) {
+                log.info("修改保存位置 {} ==> {}", torrent.name, newPath);
+                setSavePathByHash(torrent.hash, newPath);
+            }
+        }
+
+        // 设置保存位置的响应只确认请求已受理。跨卷复制期间源文件可能仍然存在。
+        Set<String> hashes = torrents.stream().map(t -> t.hash).collect(Collectors.toSet());
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+        do {
+            long moved = fetchCompletedTorrents().stream()
+                    .filter(torrent -> hashes.contains(torrent.hash))
+                    .filter(torrent -> hasMovedTo(torrent, target))
+                    .count();
+            if (moved == hashes.size()
+                    && torrentFiles.stream().allMatch(relative -> Files.notExists(source.resolve(relative), LinkOption.NOFOLLOW_LINKS))
+                    && filesToVerifyAtTarget.stream().allMatch(relative ->
+                    Files.exists(target.resolve(relative)) || Files.exists(target.resolve(partialFile(relative))))) {
+                return;
+            }
+            ThreadUtil.sleep(2000);
+        } while (!Thread.currentThread().isInterrupted() && System.nanoTime() < deadline);
+        throw new IllegalStateException("未能确认 qBittorrent 已完成迁移，保留源目录: " + oldPath);
+    }
+
+    /** 获取任务快照。完结迁移依赖它区分空列表和查询失败，并读取 content_path。 */
+    private static List<CompletedTorrent> fetchCompletedTorrents() {
+        return apiGet("/api/v2/torrents/info", req -> req, res -> {
+            HttpReq.assertStatus(res);
+            List<CompletedTorrent> result = new ArrayList<>();
+            JsonArray jsonElements = GsonStatic.fromJson(res.body(), JsonArray.class);
+            for (JsonElement jsonElement : jsonElements) {
+                JsonObject jsonObject = jsonElement.getAsJsonObject();
+                String hash = getJsonString(jsonObject, "hash");
+                String name = getJsonString(jsonObject, "name");
+                if (hash == null || name == null) {
+                    continue;
+                }
+                JsonElement stateEl = jsonObject.get("state");
+                TorrentsStateEnum state = Objects.isNull(stateEl) || stateEl.isJsonNull()
+                        ? TorrentsStateEnum.downloading
+                        : EnumUtil.fromString(TorrentsStateEnum.class, stateEl.getAsString(), TorrentsStateEnum.downloading);
+                result.add(new CompletedTorrent(
+                        hash,
+                        name,
+                        getJsonString(jsonObject, "save_path"),
+                        getJsonString(jsonObject, "content_path"),
+                        getJsonString(jsonObject, "tags"),
+                        getJsonString(jsonObject, "category"),
+                        state
+                ));
+            }
+            return result;
+        });
+    }
+
+    private static boolean isAniRssTorrent(CompletedTorrent torrent) {
+        String label = TorrentsTags.ANI_RSS.getValue();
+        return label.equals(torrent.category) || StrUtil.split(torrent.tags, ",", true, true).contains(label);
+    }
+
+    /** 获取启用未完成文件后缀时的文件路径。 */
+    private static Path partialFile(Path path) {
+        return path.resolveSibling(path.getFileName() + ".!qB");
+    }
+
+    /** 同时检查配置的保存路径和下载器报告的实际内容位置。 */
+    private static boolean hasMovedTo(CompletedTorrent torrent, Path target) {
+        Path content = torrentPath(torrent.contentPath);
+        return torrent.state != TorrentsStateEnum.moving && target.equals(torrentPath(torrent.savePath))
+                && content != null && content.startsWith(target);
+    }
+
+    /** 将下载器返回的路径转换成可比较的本地路径。没有元数据时内容路径可能为空。 */
+    private static Path torrentPath(String path) {
+        return StrUtil.isBlank(path) ? null : Path.of(FileUtils.getAbsolutePath(path)).normalize();
+    }
+
+    private record CompletedTorrent(String hash, String name, String savePath, String contentPath,
+                                    String tags, String category, TorrentsStateEnum state) {
     }
 
 
